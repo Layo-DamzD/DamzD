@@ -1,0 +1,24 @@
+# Render Blueprint for DamzD — deploy with "New → Blueprint" after picking
+# this repo, or use it as a reference when creating the service manually.
+#
+# ⚠ Two things every Render user should know:
+#  1. The QR / pairing code appears in the service LOGS on first boot
+#     (WhatsApp → Settings → Linked devices → scan from the log screen,
+#     or set PAIRING_PHONE below and type the 8-char code instead).
+#  2. Free tier disks are EPHEMERAL: every restart/redeploy wipes the
+#     session → you scan the QR again. For an always-on bot attach a
+#     persistent disk (paid) mounted at /opt/render/project/src/session
+#     or run the bot at home/Termux instead.
+services:
+  - type: web
+    name: damzd
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PAIRING_PHONE
+        sync: false # your number with country code, e.g. 2348012345678 — set it in the dashboard

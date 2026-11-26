@@ -10,6 +10,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 
 const {
   makeWASocket,
@@ -47,7 +48,33 @@ function pairingPhoneFromArgv() {
     if (a.startsWith('--phone=')) return a.slice(8);
     if (a === '--phone' && argv[i + 1]) return argv[i + 1];
   }
-  return null;
+  // cloud hosts (Render etc.): set the PAIRING_PHONE env var instead of argv
+  return process.env.PAIRING_PHONE || null;
+}
+
+/**
+ * Cloud hosting (Render free tier etc.): a Web Service must keep a port
+ * open, so when PORT is set we serve a tiny status page. Point the Render
+ * Health Check at "/" — and the QR / pairing code still show in the logs.
+ */
+let currentSock = null;
+function startHealthServer() {
+  const port = Number(process.env.PORT || 0);
+  if (!port) return;
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        status: 'up',
+        bot: config.botName,
+        version: config.botVersion,
+        whatsapp: currentSock?.user ? 'connected' : 'linking — check the logs for the QR',
+        commands: commandsApi.list().length,
+        uptimeSec: Math.floor(process.uptime()),
+      })
+    );
+  });
+  server.listen(port, () => console.log(`┃ health/status server listening on :${port}`));
 }
 
 function renderQr(qr) {
@@ -81,6 +108,7 @@ async function start() {
     markOnlineOnConnect: false, // your phone keeps receiving notifications normally
     syncFullHistory: false,
   });
+  currentSock = sock;
 
   let connectMsgSent = false;
 
@@ -182,6 +210,8 @@ console.log(`│  commands: ${commandsApi.list().length} loaded`);
 console.log(`│  prefix: "${config.prefix}"  ·  every command works without it`);
 console.log(`│  mode: ${config.defaultAccessMode}  ·  human mode: ${config.defaultHumanMode ? 'on' : 'off'}`);
 console.log(`╰─────────────────────────────────────╯`);
+
+startHealthServer();
 
 start().catch((e) => {
   console.error('startup failed:', e?.stack || e?.message || e);

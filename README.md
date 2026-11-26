@@ -25,7 +25,7 @@ A clean, descriptive WhatsApp bot that links to your account as a **"linked devi
 - 🎮 **GAMES** — rate, love, calc, poll, coinflip, dice, choose, trivia, riddle, activity
 - 👥 **GROUP** — kick, add, promote, demote, tagall, hidetag, admins, groupinfo, groupjid, groupcount, getgcpp, groupname, groupdesc, antilink, warn, warnlist, welcome, goodbye, linkgc, revoke, closegc, opengc, leave
 - 🔒 **PRIVACY** — ggs, antidel, delete/unsend, edit, forward, pp, pin, unpin, archive, unarchive, mutechat, unmutechat, readchat, unreadchat, disappear, block, unblock, banchecker
-- 🛠 **TOOLS** — sticker, toimg, sendvv, save, shortenurl, bible, ytmp3, ytmp4
+- 🛠 **TOOLS** — sticker, toimg, sendvv, save, shortenurl, bible, song (by name!), ytmp3, ytmp4
 
 A few sensitive commands (`hidetag`, `leave`, `block`, `warn`, `poll`, `edit`, `forward`, `save`, `closegc`, `opengc`) still want the dot — so casual typing never fires them by accident. Everything else: just type it.
 
@@ -60,6 +60,33 @@ npm start
 ```
 
 Keep Termux alive (notification → *Acquire wakelock*). The session is saved in `session/` — after the first scan, restarts reconnect **without** a new QR, until you unlink the device from your phone.
+
+### On Render
+
+This repo ships a **`render.yaml`** blueprint. In Render: **New → Blueprint** → pick this repo → **Apply**. The service boots, prints the QR **in the logs** (Render → your service → Events/Logs), scan it from your phone, done. Prefer the 8-character pairing code? Set the **`PAIRING_PHONE`** env var in the dashboard (your number, e.g. `2348012345678`) and the code appears in the logs instead — no QR scanning needed.
+
+Two honest warnings about Render:
+
+1. **Free-tier disk is ephemeral.** Every restart or redeploy wipes `session/`, so you scan the QR again. For an always-on bot, attach a persistent disk (paid) or run the bot at home/Termux.
+2. **YouTube blocks Render's IPs.** `song`/`ytmp3`/`ytmp4` use a provider chain (next section). On Render the YouTube step gets "confirm you're not a bot" — paste a downloader API into `config.downloader.api` and it takes over automatically. On your own phone/PC connection YouTube direct usually just works.
+
+## Downloader providers — `song` / `ytmp3` / `ytmp4` (the NABEES replacement)
+
+`song calm down by rema` and `video calm down by rema` work **by name** (YouTube's own search, no API key) or with a link. Downloads walk a provider chain, first success wins:
+
+1. **Your custom API** — paste any NABEES-style endpoint into `config.downloader.api` and it takes priority:
+   ```js
+   downloader: {
+     api: { audio: 'https://api.example.com/ytmp3?url={url}',   // {url} is replaced with the YouTube link
+            video: 'https://api.example.com/ytmp4?url={url}' },
+     songApi: 'https://saavn.dev/api',                          // songs-only fallback
+   },
+   ```
+   The JSON answer is scanned for the first media link (handles `{ url }`, `{ audio }`, `{ result: { link } }`, `{ downloadUrl }` …). If your API uses something exotic, edit one function: `pluckMediaUrl` in `lib/downloader.js`.
+2. **YouTube direct** — no key, works on your own phone/PC data connection; most cloud hosts get bot-walled (see the Render warning above).
+3. **JioSaavn fallback** (songs only) — free, no key, 320 kbps MP3s. If the `saavn.dev` host is down or renamed, point `songApi` at any compatible base URL.
+
+When everything fails you get a message saying exactly which step failed and how to fix it — no silent errors.
 
 ## Modes & switches (all runtime, no restarts)
 
@@ -122,6 +149,7 @@ index.js          entry point: connection, QR/pairing, connect message
 config.js         ← all your branding & settings
 lib/handler.js    command parsing, prefixless rules, access mode, human mode, antilink
 lib/antidel.js    deleted-message recovery to your DM (view-once included)
+lib/downloader.js song/ytmp3/ytmp4 provider chain: custom API → YouTube → JioSaavn
 lib/menu.js       DamzD-style menu/sections/connect/help builders (auto from registry)
 lib/ai.js         AI bridge (any OpenAI-compatible endpoint) + .flux generator
 lib/store.js      saves settings (mode, human, prefix, group antilink/welcome/warns)
@@ -136,5 +164,6 @@ assets/           menu.png (yours), qr.png (auto, when pairing)
 
 - **This is an unofficial client.** Linking a bot to your account bends WhatsApp's Terms of Service; small personal bots are common but not risk-free. Use a spare number if you're worried, keep the volume human, never run bulk messaging through it.
 - **`session/` = full access to the account.** Anyone with that folder can act as you. Don't commit it, don't share it.
-- `.claude`/`.translate`/`.summarize` need `config.ai` set (any OpenAI-compatible API). FEI's TikTok/Instagram/Facebook downloaders, news feeds, channel & status automation are not in this build — they need external providers/keys; ask and they'll be ported.
+- `.claude`/`.translate`/`.summarize` need `config.ai` set (any OpenAI-compatible API). `.flux` image generation works with no key at all.
+- **Song/video downloads** walk the provider chain in the "Downloader providers" section — YouTube direct needs a clean IP; on cloud hosts paste a downloader API into `config.downloader.api`.
 - **Revoked the GitHub token you pasted in chat? Do it now if you haven't** (GitHub → Settings → Developer settings → Personal access tokens).

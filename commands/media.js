@@ -7,7 +7,34 @@ const { contentToBuffer, fmtBytes, MAX_MEDIA_BYTES } = require('../lib/utils');
 const wf = require('wa-sticker-formatter');
 const StickerClass = wf.Sticker || wf.default || wf;
 const sharp = require('sharp');
-const ytdl = require('@distube/ytdl-core');
+const downloader = require('../lib/downloader');
+
+/**
+ * Download any direct media URL into a Buffer (custom-API links and
+ * JioSaavn links both land here), with a hard size cap.
+ */
+async function urlToBuffer(url, maxBytes) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} while fetching the file`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len && len > maxBytes) {
+    throw new Error(`file is larger than ${fmtBytes(maxBytes)} — too big for WhatsApp`);
+  }
+  const ab = await res.arrayBuffer();
+  if (ab.byteLength > maxBytes) {
+    throw new Error(`file is larger than ${fmtBytes(maxBytes)} — too big for WhatsApp`);
+  }
+  return Buffer.from(ab);
+}
+
+/** Friendly note for the two failure kinds the user can actually fix. */
+function providerNote(err) {
+  const msg = String(err?.message || err || '');
+  if (/not a bot|confirm you|Could not prepare player|Status code: 403/i.test(msg)) {
+    return '• YouTube blocked this server\'s IP ("confirm you\'re not a bot" — cloud hosts like Render always get that). On your own phone/PC data connection it usually works.';
+  }
+  return `• ${msg}`;
+}
 
 async function makeStickerBuffer(buf) {
   const st = new StickerClass(buf, {
@@ -27,13 +54,6 @@ async function streamToBuffer(stream, maxBytes) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
-}
-
-function parseYtUrl(ctx) {
-  const raw = (ctx.args[0] || '').trim();
-  if (!/^https?:\/\//i.test(raw)) return null;
-  if (!/((youtube\.com)|(youtu\.be))/i.test(raw)) return null;
-  return raw;
 }
 
 module.exports = [
@@ -84,76 +104,145 @@ module.exports = [
     name: 'ytmp3',
     aliases: ['yta', 'song'],
     category: 'tools',
-    desc: 'Download a YouTube link as audio (MP3) — send the link after the command',
-    short: 'YouTube → audio',
-    usage: 'ytmp3 https://youtu.be/…',
+    desc: "Download any YouTube video as audio (MP3) — send a song NAME and I'll find it, or paste a YouTube link. Tries your custom API first, then YouTube direct, then the JioSaavn song fallback",
+    short: 'song → audio (by name or link)',
+    usage: 'song calm down by rema · ytmp3 https://youtu.be/…',
     async run(ctx) {
-      const url = parseYtUrl(ctx);
-      if (!url) {
-        return ctx.reply('Send the YouTube link, like: *ytmp3 https://youtu.be/…* — I\'ll pull the audio for you.');
+      const query = ctx.args.join(' ').trim();
+      if (!query) {
+        return ctx.reply(
+          "Send a song name or a YouTube link, like: *song calm down by rema* or *ytmp3 https://youtu.be/…* — I'll pull the audio for you."
+        );
       }
       await ctx.react('⏬');
-      let info;
+
+      // find the video (YouTube search works from any network)
+      let found;
       try {
-        info = await ytdl.getInfo(url);
+        found = await downloader.findOnYouTube(query);
       } catch (e) {
-        return ctx.reply(`Couldn't read that video: ${e.message}\n(It may be private, age-restricted, or YouTube changed something — try another link.)`);
+        return ctx.reply(`Couldn't find/read that one: ${e.message}\n(If it's a link, it may be private or age-restricted — try other words or another link.)`);
       }
-      const title = info.videoDetails.title;
-      const secs = Number(info.videoDetails.lengthSeconds) || 0;
-      if (secs > 20 * 60) {
-        return ctx.reply(`"${title}" is ${Math.round(secs / 60)} minutes long — too big for WhatsApp audio. Try something under 20 minutes.`);
+      const title = found.title;
+      if (found.lengthSeconds > 20 * 60) {
+        return ctx.reply(`"${title}" is ${Math.round(found.lengthSeconds / 60)} minutes long — too big for WhatsApp audio. Try something under 20 minutes.`);
       }
-      const format = ytdl.chooseFormat(info.formats, { quality: 'highestaudio' });
-      const buf = await streamToBuffer(
-        ytdl.downloadFromInfo(info, { format }),
-        80 * 1024 * 1024
+
+      const failures = [];
+
+      // 1 — your custom downloader API (the NABEES slot)
+      if (config.downloader?.api?.audio) {
+        try {
+          const media = await downloader.viaCustomApi('audio', found.url);
+          const buf = await urlToBuffer(media.url, 80 * 1024 * 1024);
+          await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
+          return void (await ctx.reply(`🎧 ${media.title || title} — ${fmtBytes(buf.length)}`));
+        } catch (e) {
+          failures.push(`custom API: ${e.message}`);
+        }
+      }
+
+      // 2 — YouTube direct (great on your own connection; cloud IPs get walled)
+      try {
+        if (!found.info) throw found.infoError || new Error('video details unavailable');
+        const format = downloader.chooseFormat(found.info.formats, { quality: 'highestaudio' });
+        const buf = await streamToBuffer(downloader.yt.download(found.info, { format }), 80 * 1024 * 1024);
+        await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
+        return void (await ctx.reply(`🎧 ${title} — ${fmtBytes(buf.length)}\nsend *video <name or link>* if you want the video instead.`));
+      } catch (e) {
+        failures.push(`YouTube direct: ${e.message}`);
+      }
+
+      // 3 — JioSaavn song fallback (no YouTube involved, 320kbps)
+      if (config.downloader?.songApi) {
+        try {
+          const song = await downloader.songViaSaavn(query);
+          const buf = await urlToBuffer(song.url, 80 * 1024 * 1024);
+          await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
+          return void (await ctx.reply(`🎧 ${song.title} — ${fmtBytes(buf.length)} (via the song fallback API)`));
+        } catch (e) {
+          failures.push(`song fallback: ${e.message}`);
+        }
+      }
+
+      await ctx.react('😭');
+      return ctx.reply(
+        `⚠️ Every song source failed for *${title}*:\n` +
+          failures.map((f) => `• ${f}`).join('\n') +
+          '\n\nFix it in 30 seconds:\n' +
+          providerNote(failures.find((f) => f.startsWith('YouTube direct'))) +
+          '\n• Or paste a downloader API into `config.downloader.api.audio` — any NABEES-style endpoint works (see README).'
       );
-      await ctx.send(
-        { audio: buf, mimetype: 'audio/mpeg' },
-        { quoted: ctx.m }
-      );
-      await ctx.reply(`🎧 ${title} — ${fmtBytes(buf.length)}\nsend *ytmp4 <link>* if you want the video instead.`);
     },
   },
   {
     name: 'ytmp4',
     aliases: ['yt', 'video'],
     category: 'tools',
-    desc: 'Download a YouTube link as video (MP4) — best quality that fits WhatsApp',
-    short: 'YouTube → video',
-    usage: 'ytmp4 https://youtu.be/…',
+    desc: "Download any YouTube video as MP4 — send a NAME and I'll find it, or paste a link; best quality that fits WhatsApp. Tries your custom API first, then YouTube direct",
+    short: 'video → MP4 (by name or link)',
+    usage: 'video calm down by rema · ytmp4 https://youtu.be/…',
     async run(ctx) {
-      const url = parseYtUrl(ctx);
-      if (!url) {
-        return ctx.reply('Send the YouTube link, like: *ytmp4 https://youtu.be/…* — I\'ll grab the video.');
+      const query = ctx.args.join(' ').trim();
+      if (!query) {
+        return ctx.reply(
+          "Send a video name or a YouTube link, like: *video calm down by rema* or *ytmp4 https://youtu.be/…* — I'll grab it."
+        );
       }
       await ctx.react('⏬');
-      let info;
+
+      let found;
       try {
-        info = await ytdl.getInfo(url);
+        found = await downloader.findOnYouTube(query);
       } catch (e) {
-        return ctx.reply(`Couldn't read that video: ${e.message}\n(It may be private, age-restricted, or YouTube changed something — try another link.)`);
+        return ctx.reply(`Couldn't find/read that one: ${e.message}\n(If it's a link, it may be private or age-restricted — try other words or another link.)`);
       }
-      const title = info.videoDetails.title;
-      const secs = Number(info.videoDetails.lengthSeconds) || 0;
-      if (secs > 15 * 60) {
-        return ctx.reply(`"${title}" is ${Math.round(secs / 60)} minutes long — too big for WhatsApp video. Try *ytmp3* for the audio instead.`);
+      const title = found.title;
+      if (found.lengthSeconds > 15 * 60) {
+        return ctx.reply(`"${title}" is ${Math.round(found.lengthSeconds / 60)} minutes long — too big for WhatsApp video. Try *song ${query}* for the audio instead.`);
       }
-      const CAP = 110 * 1024 * 1024;
-      const candidates = (info.formats || [])
-        .filter((f) => f.hasVideo && f.hasAudio && Number(f.contentLength) > 0 && Number(f.contentLength) <= CAP)
-        .sort((a, b) => (b.height || 0) - (a.height || 0));
-      if (!candidates.length) {
-        return ctx.reply('No video stream small enough for WhatsApp came back — try *ytmp3* for the audio, or a shorter video.');
+
+      const failures = [];
+
+      // 1 — your custom downloader API (the NABEES slot)
+      if (config.downloader?.api?.video) {
+        try {
+          const media = await downloader.viaCustomApi('video', found.url);
+          const buf = await urlToBuffer(media.url, 110 * 1024 * 1024);
+          await ctx.send({ video: buf, mimetype: 'video/mp4', caption: `🎬 ${media.title || title}` }, { quoted: ctx.m });
+          return;
+        } catch (e) {
+          failures.push(`custom API: ${e.message}`);
+        }
       }
-      const buf = await streamToBuffer(
-        ytdl.downloadFromInfo(info, { format: candidates[0] }),
-        CAP
-      );
-      await ctx.send(
-        { video: buf, mimetype: 'video/mp4', caption: `🎬 ${title} (${candidates[0].height || '?'}p)` },
-        { quoted: ctx.m }
+
+      // 2 — YouTube direct
+      try {
+        if (!found.info) throw found.infoError || new Error('video details unavailable');
+        const CAP = 110 * 1024 * 1024;
+        const candidates = (found.info.formats || [])
+          .filter((f) => f.hasVideo && f.hasAudio && Number(f.contentLength) > 0 && Number(f.contentLength) <= CAP)
+          .sort((a, b) => (b.height || 0) - (a.height || 0));
+        if (!candidates.length) {
+          return ctx.reply(`No video stream small enough for WhatsApp came back for "${title}" — try *song ${query}* for the audio, or a shorter video.`);
+        }
+        const buf = await streamToBuffer(downloader.yt.download(found.info, { format: candidates[0] }), CAP);
+        await ctx.send(
+          { video: buf, mimetype: 'video/mp4', caption: `🎬 ${title} (${candidates[0].height || '?'}p)` },
+          { quoted: ctx.m }
+        );
+        return;
+      } catch (e) {
+        failures.push(`YouTube direct: ${e.message}`);
+      }
+
+      await ctx.react('😭');
+      return ctx.reply(
+        `⚠️ Every video source failed for *${title}*:\n` +
+          failures.map((f) => `• ${f}`).join('\n') +
+          '\n\nFix it in 30 seconds:\n' +
+          providerNote(failures.find((f) => f.startsWith('YouTube direct'))) +
+          '\n• Or paste a downloader API into `config.downloader.api.video` (see README "Downloader providers").'
       );
     },
   },

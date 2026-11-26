@@ -50,6 +50,22 @@ const config = {
   //   ai: { endpoint: 'https://api.openai.com/v1', apiKey: 'sk-…', model: 'gpt-4o-mini' },
   ai: { endpoint: '', apiKey: '', model: 'gpt-4o-mini' },
 
+  // ─── Downloaders (song / ytmp3 / ytmp4) ────────────────────────
+  // Replaces the dead NABEES API. Tried in order:
+  //   1. api      — paste any NABEES-style endpoint here when you find one.
+  //                 It gets the YouTube URL substituted for {url}; the JSON
+  //                 answer is scanned for the first media link.
+  //                 e.g. api: { audio: 'https://api.example.com/ytmp3?url={url}',
+  //                            video: 'https://api.example.com/ytmp4?url={url}' }
+  //   2. YouTube direct — needs a clean IP: fine on your own phone/PC data,
+  //      but cloud hosts (Render etc.) get YouTube's "confirm you're not a bot" wall.
+  //   3. songApi  — songs-only fallback (JioSaavn-style, no key, 320kbps).
+  //      If saavn.dev is down/renamed, point this at any compatible base URL.
+  downloader: {
+    api: { audio: '', video: '' },
+    songApi: 'https://saavn.dev/api',
+  },
+
   // ─── Messages ──────────────────────────────────────────────────
   messages: {
     // Caption under media unlocked with .ggs ('' = original caption only)
