@@ -1,0 +1,7 @@
+# never commit these — session/ is FULL ACCESS to the WhatsApp account
+node_modules/
+session/
+data/
+assets/qr.png
+*.log
+.DS_Store

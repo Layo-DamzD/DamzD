@@ -1,0 +1,23 @@
+{
+  "name": "damzd-bot",
+  "version": "2.4.2",
+  "description": "DamzD — a WhatsApp linked-device bot (Baileys): ggs view-once saver to your DM, antidel recovery, prefixless commands, human-mode chat, custom branding. By Layo DamzD.",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "pair": "node index.js --phone"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "@distube/ytdl-core": "^5.2.1",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "sharp": "^0.35.5",
+    "wa-sticker-formatter": "^5.0.0"
+  }
+}

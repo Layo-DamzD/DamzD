@@ -1,0 +1,140 @@
+# ⚡ DamzD Bot v2.4.2
+
+A clean, descriptive WhatsApp bot that links to your account as a **"linked device"** (exactly like WhatsApp Web does) — built on [Baileys](https://github.com/WhiskeySockets/Baileys). Your branding, your commands, zero spam footers.
+
+## What makes it DamzD
+
+| Old FEI-XMD style | DamzD |
+| --- | --- |
+| Every reply ends with a promo footer | **No footers.** Replies actually answer you |
+| `.vv` / `.vv2` for view-once | **`.ggs`** — the media is unlocked and **saved straight to your DM**, only a 🔓 reaction shows in the chat (old `.vv`/`.vv2` names are retired) |
+| Prefix required everywhere | **Every command works without the dot** — in DMs and groups |
+| Branding frozen in code | Name, owner, menu image, connect text, sticker pack — all in one `config.js` |
+| One giant menu | **Sections** — `menu fun`, `menu group`, `menu privacy`… opens just that section |
+| No modes | **`mode public` / `mode private`** + **`human`** mode (talks like a person) |
+
+**94 commands** across 9 sections. The menu and connect message are sent as **your image first, text below, one message** — exactly like DamzD.
+
+## Sections
+
+- 💬 **AI & CHAT** — `claude` (the smart router — old `.fable`/`.chatgpt` names are aliases of it), `translate`, `summarize`
+- 🎨 **AI MEDIA** — `flux` — text → image, free, no key
+- 🤖 **GENERAL** — menu, help, ping, alive, about, version, runtime, time, date, jid, whoami, owner
+- 👑 **OWNER** — `mode` (public/private), `human` on/off, `prefix` (change the command mark live)
+- 🎉 **FUN** — quote, joke, dadjoke, progjoke, fact, catfact, advice, echo, quoted, react, dog, cat, fox, 8ball
+- 🎮 **GAMES** — rate, love, calc, poll, coinflip, dice, choose, trivia, riddle, activity
+- 👥 **GROUP** — kick, add, promote, demote, tagall, hidetag, admins, groupinfo, groupjid, groupcount, getgcpp, groupname, groupdesc, antilink, warn, warnlist, welcome, goodbye, linkgc, revoke, closegc, opengc, leave
+- 🔒 **PRIVACY** — ggs, antidel, delete/unsend, edit, forward, pp, pin, unpin, archive, unarchive, mutechat, unmutechat, readchat, unreadchat, disappear, block, unblock, banchecker
+- 🛠 **TOOLS** — sticker, toimg, sendvv, save, shortenurl, bible, ytmp3, ytmp4
+
+A few sensitive commands (`hidetag`, `leave`, `block`, `warn`, `poll`, `edit`, `forward`, `save`, `closegc`, `opengc`) still want the dot — so casual typing never fires them by accident. Everything else: just type it.
+
+## Quick start
+
+### On a PC / VPS (Node ≥ 20.9)
+
+```bash
+cd ggs-bot
+npm install
+npm start
+```
+
+A QR appears in the terminal **and** is saved to `assets/qr.png`. On your phone:
+**WhatsApp → Settings → Linked devices → Link a device** → scan.
+The DamzD connect message (your image + status box) lands in your DM right after linking.
+
+Prefer a pairing code instead of the QR?
+
+```bash
+npm start -- --phone 2348012345678   # your number, country code included
+# then: Settings → Linked devices → Link a device → "Link with phone number instead"
+```
+
+### On Termux (Android)
+
+```bash
+pkg update -y && pkg install nodejs-lts git ffmpeg -y
+cd ggs-bot
+npm install
+npm start
+```
+
+Keep Termux alive (notification → *Acquire wakelock*). The session is saved in `session/` — after the first scan, restarts reconnect **without** a new QR, until you unlink the device from your phone.
+
+## Modes & switches (all runtime, no restarts)
+
+| Command | What it does |
+| --- | --- |
+| `mode private` | Only you (the linked account) can use the bot |
+| `mode public` | Everyone can use the bot |
+| `human off` / `human on` | Plain (non-command) DMs: ignored vs answered like a person |
+| `prefix !` | `!menu` starts working — everything still works prefixless |
+
+From **your own phone always use the dot** (`.menu`) — the bot deliberately never triggers on its own outgoing text without a prefix (that's the anti-loop guard).
+
+## Stealth features — ggs · antidel · pp
+
+These three never leave a sign of the bot in the chat you're using them on — everything lands in your **DM** (your personal "Message yourself" chat):
+
+- **`ggs` — view-once unlock.** Reply to any view-once photo/video/voice note with `ggs`: the media is unlocked and **saved straight to your DM**, with a caption saying which chat it came from. In the chat itself the bot only drops a 🔓 **reaction** on the message — no message, no trace. `ggs file` saves it as a raw file instead (no re-compression). The old `.vv`/`.vv2` names are retired.
+- **`antidel` — deleted-message recovery.** ON by default (`antidel off` / `antidel on` to switch). If someone unsends a message — text, photo, video, voice note, or even a **view-once** — the original is recovered to your DM within seconds, with the sender and chat named. Nothing is said in the chat where the deletion happened. Keep in mind it only covers messages sent while the bot is running (it keeps the newest few hundred for 6 hours).
+- **`pp` — profile picture of the person you're chatting with.** In a DM, just send `pp`: you get **their** photo, never yours. In a group, reply to their message or @mention them.
+
+## Make it yours — `config.js`
+
+```js
+botName: 'DamzD',  botVersion: '2.4.2',  ownerName: 'Layo DamzD',
+footer: '✦ 𝗣𝗢𝗪𝗘𝗥𝗘𝗗 𝗕𝗬 𝗚𝗥𝗘𝗔𝗧 𝗗𝗔𝗠𝗭𝗗',
+prefixless: { private: 'all', group: 'all' },
+defaultAccessMode: 'public',   // or 'private'
+defaultHumanMode: true,
+sticker: { pack: 'DamzD Bot', author: 'Layo DamzD' },
+```
+
+- **Your image**: `assets/menu.png` (already yours) — menu + connect are sent as image + text in one message.
+- **AI commands**: set `config.ai` to any OpenAI-compatible API (`endpoint`, `apiKey`, `model`) — `.claude`, `.translate`, `.summarize` and human-mode conversations go live. `.flux` image generation works with no key at all.
+
+## Add your own command (2 minutes)
+
+Create `commands/mycmds.js`:
+
+```js
+module.exports = [
+  {
+    name: 'joke2',
+    category: 'fun',          // ai | aimedia | general | owner | fun | games | group | privacy | tools
+    desc: 'Tell a random joke',
+    short: 'random joke',
+    usage: 'joke2',
+    async run(ctx) {
+      await ctx.reply('Why did the bot go to school? To improve its *reply* rate 😄');
+    },
+  },
+];
+```
+
+Add `'mycmds'` to the loader list in `index.js` — the menu, sections and `.help` pick it up automatically.
+
+## Files
+
+```
+index.js          entry point: connection, QR/pairing, connect message
+config.js         ← all your branding & settings
+lib/handler.js    command parsing, prefixless rules, access mode, human mode, antilink
+lib/antidel.js    deleted-message recovery to your DM (view-once included)
+lib/menu.js       DamzD-style menu/sections/connect/help builders (auto from registry)
+lib/ai.js         AI bridge (any OpenAI-compatible endpoint) + .flux generator
+lib/store.js      saves settings (mode, human, prefix, group antilink/welcome/warns)
+lib/utils.js      media download incl. view-once unwrap
+commands/         general · privacy · group · media · fun · games · ai · tools · owner
+session/          linked-device keys — NEVER share this folder
+data/             runtime settings json (auto-created)
+assets/           menu.png (yours), qr.png (auto, when pairing)
+```
+
+## Honest notes
+
+- **This is an unofficial client.** Linking a bot to your account bends WhatsApp's Terms of Service; small personal bots are common but not risk-free. Use a spare number if you're worried, keep the volume human, never run bulk messaging through it.
+- **`session/` = full access to the account.** Anyone with that folder can act as you. Don't commit it, don't share it.
+- `.claude`/`.translate`/`.summarize` need `config.ai` set (any OpenAI-compatible API). FEI's TikTok/Instagram/Facebook downloaders, news feeds, channel & status automation are not in this build — they need external providers/keys; ask and they'll be ported.
+- **Revoked the GitHub token you pasted in chat? Do it now if you haven't** (GitHub → Settings → Developer settings → Personal access tokens).
