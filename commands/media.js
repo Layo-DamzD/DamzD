@@ -56,6 +56,38 @@ async function streamToBuffer(stream, maxBytes) {
   return Buffer.concat(chunks);
 }
 
+/** Send an audio result: ≤30 min (and ≤24 MB) plays right in chat; anything
+ *  longer — montagem/DJ sets, mixes — goes out as an .mp3 document that
+ *  downloads and plays clean. Genre never matters, only length does. */
+async function sendAudioResult(ctx, buf, title, lengthSeconds, note) {
+  const inlineCap = config.downloader?.audioInlineMaxSeconds ?? 30 * 60;
+  const mins = Math.round((lengthSeconds || 0) / 60);
+  const long = (lengthSeconds && lengthSeconds > inlineCap) || buf.length > 24 * 1024 * 1024;
+  const label = `${title} — ${fmtBytes(buf.length)}${mins ? ` · ${mins} min` : ''}`;
+  if (long) {
+    const safe = (title || 'song').replace(/[^\w\s()&-]/g, '').trim().slice(0, 60) || 'song';
+    await ctx.send({ document: buf, mimetype: 'audio/mpeg', fileName: `${safe}.mp3` }, { quoted: ctx.m });
+    return ctx.reply(`🎧 ${label} — long set, sent as a document so nothing gets cut${note ? `\n${note}` : ''}`);
+  }
+  await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
+  return ctx.reply(`🎧 ${label}${note ? `\n${note}` : ''}`);
+}
+
+/** Same idea for video: ≤15 min (and ≤60 MB) plays inline, longer (montagem
+ *  video sets, clips) goes as an .mp4 document. */
+async function sendVideoResult(ctx, buf, title, quality, lengthSeconds) {
+  const inlineCap = config.downloader?.videoInlineMaxSeconds ?? 15 * 60;
+  const mins = Math.round((lengthSeconds || 0) / 60);
+  const long = (lengthSeconds && lengthSeconds > inlineCap) || buf.length > 60 * 1024 * 1024;
+  const label = `${title} — ${fmtBytes(buf.length)}${quality ? ` · ${quality}` : ''}${mins ? ` · ${mins} min` : ''}`;
+  if (long) {
+    const safe = (title || 'video').replace(/[^\w\s()&-]/g, '').trim().slice(0, 60) || 'video';
+    await ctx.send({ document: buf, mimetype: 'video/mp4', fileName: `${safe}.mp4` }, { quoted: ctx.m });
+    return ctx.reply(`🎬 ${label} — long video, sent as a document`);
+  }
+  await ctx.send({ video: buf, mimetype: 'video/mp4', caption: `🎬 ${label}` }, { quoted: ctx.m });
+}
+
 module.exports = [
   {
     name: 'sticker',
@@ -104,14 +136,14 @@ module.exports = [
     name: 'ytmp3',
     aliases: ['yta', 'song'],
     category: 'tools',
-    desc: "Download any YouTube video as audio (MP3) — send a song NAME and I'll find it, or paste a YouTube link. Tries your custom API first, then YouTube direct, then the JioSaavn song fallback",
-    short: 'song → audio (by name or link)',
-    usage: 'song calm down by rema · ytmp3 https://youtu.be/…',
+    desc: "Download any YouTube video as audio (MP3) — send a song NAME and I'll find it, or paste a YouTube link. Every genre works: western, pop, rock, type beats, montagem/DJ sets, afrobeats. Chain: your API → YouTube direct → free bot APIs → JioSaavn; sets 30–60 min arrive as a document",
+    short: 'song → audio (all genres, long sets OK)',
+    usage: 'song calm down by rema · song montagem phonk set · ytmp3 https://youtu.be/…',
     async run(ctx) {
       const query = ctx.args.join(' ').trim();
       if (!query) {
         return ctx.reply(
-          "Send a song name or a YouTube link, like: *song calm down by rema* or *ytmp3 https://youtu.be/…* — I'll pull the audio for you."
+          "Send a song name or a YouTube link, like: *song calm down by rema* or *song montagem phonk set* — any genre works, I'll pull the audio for you."
         );
       }
       await ctx.react('⏬');
@@ -124,8 +156,9 @@ module.exports = [
         return ctx.reply(`Couldn't find/read that one: ${e.message}\n(If it's a link, it may be private or age-restricted — try other words or another link.)`);
       }
       const title = found.title;
-      if (found.lengthSeconds > 20 * 60) {
-        return ctx.reply(`"${title}" is ${Math.round(found.lengthSeconds / 60)} minutes long — too big for WhatsApp audio. Try something under 20 minutes.`);
+      const docCap = config.downloader?.audioDocMaxSeconds ?? 60 * 60;
+      if (found.lengthSeconds > docCap) {
+        return ctx.reply(`"${title}" is ${Math.round(found.lengthSeconds / 60)} minutes long — over the ${Math.round(docCap / 60)}-minute limit for WhatsApp. For a full mixtape, send me a shorter part of it.`);
       }
 
       const failures = [];
@@ -135,8 +168,7 @@ module.exports = [
         try {
           const media = await downloader.viaCustomApi('audio', found.url);
           const buf = await urlToBuffer(media.url, 80 * 1024 * 1024);
-          await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
-          return void (await ctx.reply(`🎧 ${media.title || title} — ${fmtBytes(buf.length)}`));
+          return void (await sendAudioResult(ctx, buf, media.title || title, found.lengthSeconds, 'your API'));
         } catch (e) {
           failures.push(`custom API: ${e.message}`);
         }
@@ -147,19 +179,27 @@ module.exports = [
         if (!found.info) throw found.infoError || new Error('video details unavailable');
         const format = downloader.chooseFormat(found.info.formats, { quality: 'highestaudio' });
         const buf = await streamToBuffer(downloader.yt.download(found.info, { format }), 80 * 1024 * 1024);
-        await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
-        return void (await ctx.reply(`🎧 ${title} — ${fmtBytes(buf.length)}\nsend *video <name or link>* if you want the video instead.`));
+        return void (await sendAudioResult(ctx, buf, title, found.lengthSeconds, 'send *video <name or link>* if you want the video too'));
       } catch (e) {
         failures.push(`YouTube direct: ${e.message}`);
       }
 
-      // 3 — JioSaavn song fallback (no YouTube involved, 320kbps)
+      // 3 — free public bot APIs (GiftedTech → DavidCyril → Siputzx …): the
+      //     workaround when YouTube walls this server's IP
+      try {
+        const media = await downloader.viaFreeApis('audio', found.url);
+        const buf = await urlToBuffer(media.url, 80 * 1024 * 1024);
+        return void (await sendAudioResult(ctx, buf, media.title || title, found.lengthSeconds, `via ${media.via}`));
+      } catch (e) {
+        failures.push(`free APIs: ${e.message}`);
+      }
+
+      // 4 — JioSaavn song fallback (no YouTube involved, 320kbps)
       if (config.downloader?.songApi) {
         try {
           const song = await downloader.songViaSaavn(query);
           const buf = await urlToBuffer(song.url, 80 * 1024 * 1024);
-          await ctx.send({ audio: buf, mimetype: 'audio/mpeg' }, { quoted: ctx.m });
-          return void (await ctx.reply(`🎧 ${song.title} — ${fmtBytes(buf.length)} (via the song fallback API)`));
+          return void (await sendAudioResult(ctx, buf, song.title, 0, 'via the song fallback API'));
         } catch (e) {
           failures.push(`song fallback: ${e.message}`);
         }
@@ -179,7 +219,7 @@ module.exports = [
     name: 'ytmp4',
     aliases: ['yt', 'video'],
     category: 'tools',
-    desc: "Download any YouTube video as MP4 — send a NAME and I'll find it, or paste a link; best quality that fits WhatsApp. Tries your custom API first, then YouTube direct",
+    desc: "Download any YouTube video as MP4 — send a NAME and I'll find it, or paste a link. Chain: your API → YouTube direct → free bot APIs; videos 15–45 min arrive as a document",
     short: 'video → MP4 (by name or link)',
     usage: 'video calm down by rema · ytmp4 https://youtu.be/…',
     async run(ctx) {
@@ -198,8 +238,9 @@ module.exports = [
         return ctx.reply(`Couldn't find/read that one: ${e.message}\n(If it's a link, it may be private or age-restricted — try other words or another link.)`);
       }
       const title = found.title;
-      if (found.lengthSeconds > 15 * 60) {
-        return ctx.reply(`"${title}" is ${Math.round(found.lengthSeconds / 60)} minutes long — too big for WhatsApp video. Try *song ${query}* for the audio instead.`);
+      const docCap = config.downloader?.videoDocMaxSeconds ?? 45 * 60;
+      if (found.lengthSeconds > docCap) {
+        return ctx.reply(`"${title}" is ${Math.round(found.lengthSeconds / 60)} minutes long — over the ${Math.round(docCap / 60)}-minute video limit. Try *song ${query}* for the audio instead.`);
       }
 
       const failures = [];
@@ -209,8 +250,7 @@ module.exports = [
         try {
           const media = await downloader.viaCustomApi('video', found.url);
           const buf = await urlToBuffer(media.url, 110 * 1024 * 1024);
-          await ctx.send({ video: buf, mimetype: 'video/mp4', caption: `🎬 ${media.title || title}` }, { quoted: ctx.m });
-          return;
+          return void (await sendVideoResult(ctx, buf, media.title || title, '', found.lengthSeconds));
         } catch (e) {
           failures.push(`custom API: ${e.message}`);
         }
@@ -227,13 +267,18 @@ module.exports = [
           return ctx.reply(`No video stream small enough for WhatsApp came back for "${title}" — try *song ${query}* for the audio, or a shorter video.`);
         }
         const buf = await streamToBuffer(downloader.yt.download(found.info, { format: candidates[0] }), CAP);
-        await ctx.send(
-          { video: buf, mimetype: 'video/mp4', caption: `🎬 ${title} (${candidates[0].height || '?'}p)` },
-          { quoted: ctx.m }
-        );
-        return;
+        return void (await sendVideoResult(ctx, buf, title, `${candidates[0].height || '?'}p`, found.lengthSeconds));
       } catch (e) {
         failures.push(`YouTube direct: ${e.message}`);
+      }
+
+      // 3 — free public bot APIs (video variants)
+      try {
+        const media = await downloader.viaFreeApis('video', found.url);
+        const buf = await urlToBuffer(media.url, 110 * 1024 * 1024);
+        return void (await sendVideoResult(ctx, buf, media.title || title, '', found.lengthSeconds));
+      } catch (e) {
+        failures.push(`free APIs: ${e.message}`);
       }
 
       await ctx.react('😭');

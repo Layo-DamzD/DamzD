@@ -84,7 +84,18 @@ Two honest warnings about Render:
    ```
    The JSON answer is scanned for the first media link (handles `{ url }`, `{ audio }`, `{ result: { link } }`, `{ downloadUrl }` …). If your API uses something exotic, edit one function: `pluckMediaUrl` in `lib/downloader.js`.
 2. **YouTube direct** — no key, works on your own phone/PC data connection; most cloud hosts get bot-walled (see the Render warning above).
-3. **JioSaavn fallback** (songs only) — free, no key, 320 kbps MP3s. If the `saavn.dev` host is down or renamed, point `songApi` at any compatible base URL.
+3. **Free public bot APIs** — built into `config.downloader.freeApis`, tried top to bottom until one answers:
+   ```js
+   freeApis: [
+     { name: 'GiftedTech', audio: 'https://api.giftedtech.co.ke/api/download/yta?apikey=gifted&url={url}', video: '…/ytv?apikey=gifted&url={url}' },
+     { name: 'DavidCyril', audio: 'https://api.davidcyriltech.my.id/download/yta?url={url}', video: '…/ytv?url={url}' },
+     { name: 'Siputzx',    audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}',  video: '…/d/ytv?apikey=demo&url={url}' },
+   ],
+   ```
+   A host being down, moved or rate-limited just means the next one gets tried — no single wrapper server can break `.song`. When one misbehaves, edit or replace its line (Siputzx's demo key is throttled — a free key on siputzx.my.id fixes it); set the list to `[]` to disable the step.
+4. **JioSaavn fallback** (songs only) — free, no key, 320 kbps MP3s. If the `saavn.dev` host is down or renamed, point `songApi` at any compatible base URL.
+
+**Genres & long sets:** search is plain YouTube search, so every genre works — western, pop, rock, hip-hop, type beats, montagem/DJ sets, afrobeats, K-pop, latin. Audio up to 30 minutes (and ≤24 MB) plays right in chat; longer sets up to 60 minutes are sent as an `.mp3` document. Video: 15 minutes inline, up to 45 minutes as an `.mp4` document. The caps live in `config.downloader` (`audioInlineMaxSeconds` / `audioDocMaxSeconds` / `videoInlineMaxSeconds` / `videoDocMaxSeconds`).
 
 When everything fails you get a message saying exactly which step failed and how to fix it — no silent errors.
 

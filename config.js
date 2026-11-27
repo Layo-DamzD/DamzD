@@ -51,19 +51,43 @@ const config = {
   ai: { endpoint: '', apiKey: '', model: 'gpt-4o-mini' },
 
   // ─── Downloaders (song / ytmp3 / ytmp4) ────────────────────────
-  // Replaces the dead NABEES API. Tried in order:
-  //   1. api      — paste any NABEES-style endpoint here when you find one.
-  //                 It gets the YouTube URL substituted for {url}; the JSON
-  //                 answer is scanned for the first media link.
+  // Replaces the dead NABEES API. Every download tries, in order:
+  //   1. api      — YOUR custom/NABEES-style endpoint (highest priority; '' = skip).
+  //                 The YouTube URL is substituted for {url}; the JSON answer is
+  //                 scanned for the first media link, so almost any API shape works.
   //                 e.g. api: { audio: 'https://api.example.com/ytmp3?url={url}',
   //                            video: 'https://api.example.com/ytmp4?url={url}' }
-  //   2. YouTube direct — needs a clean IP: fine on your own phone/PC data,
-  //      but cloud hosts (Render etc.) get YouTube's "confirm you're not a bot" wall.
-  //   3. songApi  — songs-only fallback (JioSaavn-style, no key, 320kbps).
+  //   2. YouTube direct — used when the video could be read on this connection
+  //      (your own phone/PC data = clean IP). Cloud hosts (Render etc.) usually
+  //      hit YouTube's "confirm you're not a bot" wall → falls through to 3.
+  //   3. freeApis — public bot APIs, tried top to bottom until one answers.
+  //      These hosts move around and rate-limit, so when one misbehaves just
+  //      edit/replace its line here — no code changes needed. [] disables them.
+  //   4. songApi  — songs-only fallback (JioSaavn-style, no key, 320kbps).
   //      If saavn.dev is down/renamed, point this at any compatible base URL.
+  // Genre note: search is plain YouTube search, so ALL genres work — western,
+  // pop, rock, type beats, montagem/DJ sets, afrobeats, K-pop, anything. Long
+  // mixes/sets are sent as a document instead of inline audio (caps below).
   downloader: {
     api: { audio: '', video: '' },
+    freeApis: [
+      // GiftedTech — popular with African Baileys bots; unreachable from my
+      // 2026-11-27 test sandbox, so it stays best-effort (skipped if down).
+      { name: 'GiftedTech', audio: 'https://api.giftedtech.co.ke/api/download/yta?apikey=gifted&url={url}', video: 'https://api.giftedtech.co.ke/api/download/ytv?apikey=gifted&url={url}' },
+      // DavidCyril — also unreachable from the test sandbox; best-effort.
+      { name: 'DavidCyril', audio: 'https://api.davidcyriltech.my.id/download/yta?url={url}', video: 'https://api.davidcyriltech.my.id/download/ytv?url={url}' },
+      // Siputzx — verified LIVE 2026-11-27: /api/d/yta answered (429 rate-limit
+      // on the shared demo key = valid route, busy). Grab a free key on
+      // siputzx.my.id and swap it into the URLs below if demo stays throttled.
+      { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
+    ],
     songApi: 'https://saavn.dev/api',
+    // Length caps (seconds). Inline media plays right in chat; anything longer
+    // (montagem sets, mixes) is sent as a downloadable .mp3/.mp4 document.
+    audioInlineMaxSeconds: 30 * 60,
+    audioDocMaxSeconds: 60 * 60,
+    videoInlineMaxSeconds: 15 * 60,
+    videoDocMaxSeconds: 45 * 60,
   },
 
   // ─── Messages ──────────────────────────────────────────────────
