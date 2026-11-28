@@ -75,10 +75,13 @@ const config = {
     //   ✗ Botcahx      — api.botcahx.biz.id is DEAD (NXDOMAIN, retest 2026-11-28)
     //   ✗ Agatz        — api.agatz.xyz is bot-walled (JS challenge on every API
     //                    path) — unusable server-to-server
-    //   ✓ Siputzx      — host alive; the shared 'demo' key intermittently hits
-    //                    the rate limit (429, retest 2026-11-28). It recovers on
-    //                    its own, and a free personal key (docs.siputzx.my.id,
-    //                    community: t.me/siputzxapi) makes it reliable.
+    //   ✓ Siputzx      — host alive, but yta/ytv are NOT keyless despite the
+    //                    site's docs: keyless → 404 "Route not found on upstream
+    //                    nodes"; apikey=demo AND a made-up key → 429 rate limit
+    //                    (matrix retest 2026-11-28) — all placeholder keys share
+    //                    one pool. Keep 'demo' (it recovers on its own); a
+    //                    REGISTERED free key (docs.siputzx.my.id, community:
+    //                    t.me/siputzxapi) is the real reliability fix.
     freeApis: [
       { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
     ],
