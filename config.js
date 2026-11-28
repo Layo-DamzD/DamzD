@@ -61,27 +61,30 @@ const config = {
   //      (your own phone/PC data = clean IP). Cloud hosts (Render etc.) usually
   //      hit YouTube's "confirm you're not a bot" wall → falls through to 3.
   //   3. freeApis — public bot APIs, tried top to bottom until one answers.
-  //      These hosts move around and rate-limit, so when one misbehaves just
-  //      edit/replace its line here — no code changes needed. [] disables them.
-  //   4. songApi  — songs-only fallback (JioSaavn-style, no key, 320kbps).
-  //      If saavn.dev is down/renamed, point this at any compatible base URL.
+  //      Edit/replace a line here when hosts change — no code changes needed.
+  //      [] disables the step entirely.
+  //   4. songApi  — songs-only fallback (JioSaavn-style, 320kbps, no key).
   // Genre note: search is plain YouTube search, so ALL genres work — western,
   // pop, rock, type beats, montagem/DJ sets, afrobeats, K-pop, anything. Long
   // mixes/sets are sent as a document instead of inline audio (caps below).
   downloader: {
     api: { audio: '', video: '' },
+    // All endpoints live-tested 2026-11-28 (DNS via DoH + real HTTP requests):
+    //   ✗ GiftedTech   — api.giftedtech.co.ke is DEAD (domain NXDOMAIN)
+    //   ✗ DavidCyril   — api.davidcyriltech.my.id is DEAD (NXDOMAIN); the bare
+    //                    domain still answers but 404s on every API path
+    //   ✓ Siputzx      — only survivor. Route /api/d/yta is valid and the host
+    //                    is up, but the shared demo key is rate-limited (429).
+    //                    Grab a free key at docs.siputzx.my.id (community:
+    //                    t.me/siputzxapi) and swap it in place of 'demo'.
     freeApis: [
-      // GiftedTech — popular with African Baileys bots; unreachable from my
-      // 2026-11-27 test sandbox, so it stays best-effort (skipped if down).
-      { name: 'GiftedTech', audio: 'https://api.giftedtech.co.ke/api/download/yta?apikey=gifted&url={url}', video: 'https://api.giftedtech.co.ke/api/download/ytv?apikey=gifted&url={url}' },
-      // DavidCyril — also unreachable from the test sandbox; best-effort.
-      { name: 'DavidCyril', audio: 'https://api.davidcyriltech.my.id/download/yta?url={url}', video: 'https://api.davidcyriltech.my.id/download/ytv?url={url}' },
-      // Siputzx — verified LIVE 2026-11-27: /api/d/yta answered (429 rate-limit
-      // on the shared demo key = valid route, busy). Grab a free key on
-      // siputzx.my.id and swap it into the URLs below if demo stays throttled.
       { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
     ],
-    songApi: 'https://saavn.dev/api',
+    // ⚠️ saavn.dev — the old public JioSaavn API — is DEAD (NXDOMAIN, 2026-11-28).
+    // The project is a 1-click self-deploy: github.com/sumitkolhe/jiosaavn-api
+    // → "Deploy with Cloudflare Workers" (free) → paste your URL here:
+    //   songApi: 'https://your-worker.you.workers.dev/api',
+    songApi: '',
     // Length caps (seconds). Inline media plays right in chat; anything longer
     // (montagem sets, mixes) is sent as a downloadable .mp3/.mp4 document.
     audioInlineMaxSeconds: 30 * 60,

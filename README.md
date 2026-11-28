@@ -79,21 +79,22 @@ Two honest warnings about Render:
    downloader: {
      api: { audio: 'https://api.example.com/ytmp3?url={url}',   // {url} is replaced with the YouTube link
             video: 'https://api.example.com/ytmp4?url={url}' },
-     songApi: 'https://saavn.dev/api',                          // songs-only fallback
+     songApi: '',                                               // optional JioSaavn fallback (see step 4)
    },
    ```
    The JSON answer is scanned for the first media link (handles `{ url }`, `{ audio }`, `{ result: { link } }`, `{ downloadUrl }` …). If your API uses something exotic, edit one function: `pluckMediaUrl` in `lib/downloader.js`.
 2. **YouTube direct** — no key, works on your own phone/PC data connection; most cloud hosts get bot-walled (see the Render warning above).
-3. **Free public bot APIs** — built into `config.downloader.freeApis`, tried top to bottom until one answers:
+3. **Free public bot APIs** — built into `config.downloader.freeApis`, tried top to bottom until one answers. Live-tested 2026-11-28: **GiftedTech's domain is gone** (NXDOMAIN) and **DavidCyril's API is gone** (404 on every path) — both removed. The only survivor is Siputzx:
    ```js
    freeApis: [
-     { name: 'GiftedTech', audio: 'https://api.giftedtech.co.ke/api/download/yta?apikey=gifted&url={url}', video: '…/ytv?apikey=gifted&url={url}' },
-     { name: 'DavidCyril', audio: 'https://api.davidcyriltech.my.id/download/yta?url={url}', video: '…/ytv?url={url}' },
-     { name: 'Siputzx',    audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}',  video: '…/d/ytv?apikey=demo&url={url}' },
+     { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
    ],
    ```
-   A host being down, moved or rate-limited just means the next one gets tried — no single wrapper server can break `.song`. When one misbehaves, edit or replace its line (Siputzx's demo key is throttled — a free key on siputzx.my.id fixes it); set the list to `[]` to disable the step.
-4. **JioSaavn fallback** (songs only) — free, no key, 320 kbps MP3s. If the `saavn.dev` host is down or renamed, point `songApi` at any compatible base URL.
+   Siputzx is up but its shared demo key is rate-limited (HTTP 429) — swap `demo` for a free key from docs.siputzx.my.id (community: t.me/siputzxapi) and it becomes a solid provider. A host being down or throttled just means the next step gets tried; set the list to `[]` to disable the step.
+4. **JioSaavn fallback** (songs only) — free, no key, 320 kbps MP3s. ⚠️ The old public host `saavn.dev` is dead (NXDOMAIN), so `songApi` ships empty. The project is a one-click free deploy: [sumitkolhe/jiosaavn-api](https://github.com/sumitkolhe/jiosaavn-api) → "Deploy with Cloudflare Workers" → paste your URL:
+   ```js
+   songApi: 'https://your-worker.you.workers.dev/api',
+   ```
 
 **Genres & long sets:** search is plain YouTube search, so every genre works — western, pop, rock, hip-hop, type beats, montagem/DJ sets, afrobeats, K-pop, latin. Audio up to 30 minutes (and ≤24 MB) plays right in chat; longer sets up to 60 minutes are sent as an `.mp3` document. Video: 15 minutes inline, up to 45 minutes as an `.mp4` document. The caps live in `config.downloader` (`audioInlineMaxSeconds` / `audioDocMaxSeconds` / `videoInlineMaxSeconds` / `videoDocMaxSeconds`).
 
