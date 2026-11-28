@@ -71,20 +71,24 @@ const config = {
     api: { audio: '', video: '' },
     // All endpoints live-tested 2026-11-28 (DNS via DoH + real HTTP requests):
     //   ✗ GiftedTech   — api.giftedtech.co.ke is DEAD (domain NXDOMAIN)
-    //   ✗ DavidCyril   — api.davidcyriltech.my.id is DEAD (NXDOMAIN); the bare
-    //                    domain still answers but 404s on every API path
-    //   ✓ Siputzx      — only survivor. Route /api/d/yta is valid and the host
-    //                    is up, but the shared demo key is rate-limited (429).
-    //                    Grab a free key at docs.siputzx.my.id (community:
-    //                    t.me/siputzxapi) and swap it in place of 'demo'.
+    //   ✗ DavidCyril   — api.davidcyriltech.my.id is DEAD (NXDOMAIN)
+    //   ✗ Botcahx      — api.botcahx.biz.id is DEAD (NXDOMAIN, retest 2026-11-28)
+    //   ✗ Agatz        — api.agatz.xyz is bot-walled (JS challenge on every API
+    //                    path) — unusable server-to-server
+    //   ✓ Siputzx      — host alive; the shared 'demo' key intermittently hits
+    //                    the rate limit (429, retest 2026-11-28). It recovers on
+    //                    its own, and a free personal key (docs.siputzx.my.id,
+    //                    community: t.me/siputzxapi) makes it reliable.
     freeApis: [
       { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
     ],
-    // ⚠️ saavn.dev — the old public JioSaavn API — is DEAD (NXDOMAIN, 2026-11-28).
-    // The project is a 1-click self-deploy: github.com/sumitkolhe/jiosaavn-api
-    // → "Deploy with Cloudflare Workers" (free) → paste your URL here:
-    //   songApi: 'https://your-worker.you.workers.dev/api',
-    songApi: '',
+    // ✓ songApi — JioSaavn is BACK: the project's official demo host moved
+    //   from the dead saavn.dev to saavn.sumit.co. Live-tested 2026-11-28:
+    //   /api/search/songs answers real songs and the 320 kbps link
+    //   (aac.saavncdn.com) serves real audio (8 MB, HTTP 200). If this host
+    //   ever dies too, the project is a 1-click free self-deploy:
+    //   github.com/sumitkolhe/jiosaavn-api → Cloudflare Workers → paste URL.
+    songApi: 'https://saavn.sumit.co/api',
     // Length caps (seconds). Inline media plays right in chat; anything longer
     // (montagem sets, mixes) is sent as a downloadable .mp3/.mp4 document.
     audioInlineMaxSeconds: 30 * 60,
