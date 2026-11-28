@@ -127,6 +127,18 @@ const config = {
   // you can set the DASHBOARD_PIN environment variable instead. Leave '' and
   // the owner features stay locked (status page still works).
   dashboard: { pin: process.env.DASHBOARD_PIN || '' },
+
+  // ─── Self-hosted API (our own NABEES) ─────────────────────────
+  // The bot serves its own downloader endpoints on its HTTP port:
+  //   /api/search?q=…  /api/ytmp3?url=…  /api/ytmp4?url=…  /api/song?q=…
+  // in NABEES-style JSON ({ status:true, result:{ title, url } }). Your key
+  // goes in ?apikey= (or the x-api-key header); '' = open access, which is
+  // fine at home but SET ONE on Render — the URL is public there.
+  // useInChain: the bot automatically uses its own endpoint as download step
+  // 1 over loopback (unless you pasted your own API above). On your own
+  // phone/PC that makes the whole chain self-hosted; on Render, YouTube
+  // walls every datacenter IP, so it falls through exactly like before.
+  selfApi: { key: process.env.SELFAPI_KEY || '', useInChain: true },
 };
 
 module.exports = config;

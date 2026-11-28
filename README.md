@@ -82,6 +82,25 @@ When the bot runs with a `PORT` (Render does this automatically), the same serve
 
 The PIN is required for everything that touches the session, because the QR links a **full-access** device — never share it. Health checks can point at `/` or `/healthz` (both answer 200).
 
+## Our own endpoint (self-api) — the honest NABEES answer
+
+"Can't we just build our own NABEES?" — we did. The bot serves its own downloader endpoints on its port (same host as the dashboard):
+
+| Endpoint | What it returns |
+|---|---|
+| `/api/search?q=calm down rema` | top 5 YouTube results — works from **any** IP |
+| `/api/ytmp3?url=<yt-link>` | direct audio stream link, NABEES JSON shape |
+| `/api/ytmp4?url=<yt-link>` | direct video stream link |
+| `/api/song?q=<name>` | search + audio link in one call |
+| `/api/endpoints` | this catalog, machine-readable |
+
+Auth is `?apikey=` (or the `x-api-key` header) checked against `config.selfApi.key` / the `SELFAPI_KEY` env var — leave it empty at home, **set one on Render** (the URL is public). Answers are `{ status: true, result: { title, url } }`, so you can paste these URLs into *any* Baileys bot's NABEES slot — or point `config.downloader.api` at the bot's own loopback, which `selfApi.useInChain: true` does automatically: chain step 1 becomes our own endpoint.
+
+Two honest limits, because they're the whole reason NABEES died:
+
+1. **We ship 5 endpoints, not 194.** NABEES's 194 were thin wrappers over other people's servers, and we watched that model die in real time — NABEES, GiftedTech, DavidCyril and saavn.dev all vanished within two days of each other. A "free" endpoint is only free until its bills, keys or scrapers break; we only ship what we can serve ourselves, in-process.
+2. **Stream links are IP-bound.** The same machine that extracted them (the bot's own chain over loopback, you on the same connection) always works; a different IP calling our `/api/ytmp3` gets best-effort — exactly like every public downloader API ever, NABEES included. On cloud IPs extraction itself is bot-walled; the endpoint answers `status:false` honestly and the chain falls through.
+
 ## Downloader providers — `song` / `ytmp3` / `ytmp4` (the NABEES replacement)
 
 `song calm down by rema` and `video calm down by rema` work **by name** (YouTube's own search, no API key) or with a link. Downloads walk a provider chain, first success wins:

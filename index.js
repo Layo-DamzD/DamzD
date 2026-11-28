@@ -31,6 +31,7 @@ const commandsApi = require('./lib/commands');
 const store = require('./lib/store');
 const antidel = require('./lib/antidel');
 const dashboard = require('./lib/dashboard');
+const selfapi = require('./lib/selfapi');
 const { handleMessage, onGroupParticipants } = require('./lib/handler');
 const { connectMessage } = require('./lib/menu');
 
@@ -55,18 +56,47 @@ function pairingPhoneFromArgv() {
 
 /**
  * Cloud hosting (Render free tier etc.): a Web Service must keep a port
- * open, so when PORT is set we serve the DamzD dashboard — a live status
- * page for everyone, and (behind the dashboard PIN) the QR / pairing code /
- * unlink controls for the owner. Health check can point at / or /healthz.
+ * open, so when PORT is set we serve the DamzD server stack:
+ *   • lib/selfapi.js   — our own NABEES-style endpoints (/api/search, ytmp3, …)
+ *   • lib/dashboard.js — public status page + PIN-gated owner panel
+ * The Render health check can point at / or /healthz (both answer 200).
  */
 let currentSock = null;
 function startHealthServer() {
   const port = Number(process.env.PORT || 0);
   if (!port) return;
-  const server = http.createServer(
-    dashboard.makeHandler({ getSock: () => currentSock, commandsCount: () => commandsApi.list().length })
-  );
-  server.listen(port, () => console.log(`┃ dashboard + status server listening on :${port}`));
+  const dash = dashboard.makeHandler({ getSock: () => currentSock, commandsCount: () => commandsApi.list().length });
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (await selfapi.tryHandle(req, res)) return;
+    } catch (e) {
+      console.error('[self-api] crashed:', e?.message);
+      if (!res.headersSent) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end('{"status":false,"error":"self-api error"}');
+      }
+      return;
+    }
+    await dash(req, res);
+  });
+  server.listen(port, () => {
+    console.log(`┃ dashboard + self-api + status server listening on :${port}`);
+    wireSelfApiIntoChain(port);
+  });
+}
+
+/** Download chain step 1 = OUR OWN endpoint over loopback — the self-hosted
+ *  NABEES slot. Skipped when the owner already pasted their own API into
+ *  config.downloader.api, or set selfApi.useInChain: false. On a clean IP
+ *  (home/Termux) this makes the whole chain self-hosted; on cloud IPs the
+ *  extraction wall makes it fall through to the next steps, same as before. */
+function wireSelfApiIntoChain(port) {
+  if (!config.selfApi?.useInChain) return;
+  if (config.downloader.api.audio || config.downloader.api.video) return;
+  const key = config.selfApi.key ? `apikey=${config.selfApi.key}&` : '';
+  config.downloader.api.audio = `http://127.0.0.1:${port}/api/ytmp3?${key}url={url}`;
+  config.downloader.api.video = `http://127.0.0.1:${port}/api/ytmp4?${key}url={url}`;
+  console.log('┃ self-api wired as download step 1 (loopback) — set selfApi.useInChain:false to disable');
 }
 
 function renderQr(qr) {
