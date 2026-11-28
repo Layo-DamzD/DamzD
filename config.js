@@ -118,6 +118,15 @@ const config = {
     phone: '',         // for mode 'code': your number, e.g. '2348012345678'
     saveQrImage: true, // also save the QR as assets/qr.png
   },
+
+  // ─── Web dashboard ─────────────────────────────────────────────
+  // When the bot runs with a PORT (Render etc.) it serves a dashboard:
+  //   • everyone with the URL → live status (online/offline, uptime, commands)
+  //   • you with this PIN     → the live QR, pairing-code linking, logout
+  // The QR links a FULL-ACCESS device, so keep this PIN private. On Render
+  // you can set the DASHBOARD_PIN environment variable instead. Leave '' and
+  // the owner features stay locked (status page still works).
+  dashboard: { pin: process.env.DASHBOARD_PIN || '' },
 };
 
 module.exports = config;

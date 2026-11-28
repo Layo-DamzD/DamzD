@@ -30,6 +30,7 @@ const config = require('./config');
 const commandsApi = require('./lib/commands');
 const store = require('./lib/store');
 const antidel = require('./lib/antidel');
+const dashboard = require('./lib/dashboard');
 const { handleMessage, onGroupParticipants } = require('./lib/handler');
 const { connectMessage } = require('./lib/menu');
 
@@ -54,27 +55,18 @@ function pairingPhoneFromArgv() {
 
 /**
  * Cloud hosting (Render free tier etc.): a Web Service must keep a port
- * open, so when PORT is set we serve a tiny status page. Point the Render
- * Health Check at "/" — and the QR / pairing code still show in the logs.
+ * open, so when PORT is set we serve the DamzD dashboard — a live status
+ * page for everyone, and (behind the dashboard PIN) the QR / pairing code /
+ * unlink controls for the owner. Health check can point at / or /healthz.
  */
 let currentSock = null;
 function startHealthServer() {
   const port = Number(process.env.PORT || 0);
   if (!port) return;
-  const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        status: 'up',
-        bot: config.botName,
-        version: config.botVersion,
-        whatsapp: currentSock?.user ? 'connected' : 'linking — check the logs for the QR',
-        commands: commandsApi.list().length,
-        uptimeSec: Math.floor(process.uptime()),
-      })
-    );
-  });
-  server.listen(port, () => console.log(`┃ health/status server listening on :${port}`));
+  const server = http.createServer(
+    dashboard.makeHandler({ getSock: () => currentSock, commandsCount: () => commandsApi.list().length })
+  );
+  server.listen(port, () => console.log(`┃ dashboard + status server listening on :${port}`));
 }
 
 function renderQr(qr) {
@@ -118,6 +110,7 @@ async function start() {
     const { connection, lastDisconnect, qr } = u;
 
     if (qr && !state.creds.registered) {
+      dashboard.setQr(qr); // the dashboard shows this to the owner (PIN-gated)
       const phone =
         pairingPhoneFromArgv() ||
         (config.pairing.mode === 'code' ? config.pairing.phone : '');
@@ -139,6 +132,7 @@ async function start() {
 
     if (connection === 'open') {
       restarts = 0;
+      dashboard.clearQr();
       const me = jidNormalizedUser(sock.user?.id || '');
       const ownerJid = config.ownerNumber
         ? `${String(config.ownerNumber).replace(/\D/g, '')}@s.whatsapp.net`

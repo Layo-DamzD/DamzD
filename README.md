@@ -70,6 +70,18 @@ Two honest warnings about Render:
 1. **Free-tier disk is ephemeral.** Every restart or redeploy wipes `session/`, so you scan the QR again. For an always-on bot, attach a persistent disk (paid) or run the bot at home/Termux.
 2. **YouTube blocks Render's IPs.** `song`/`ytmp3`/`ytmp4` use a provider chain (next section). On Render the YouTube step gets "confirm you're not a bot" — paste a downloader API into `config.downloader.api` and it takes over automatically. On your own phone/PC connection YouTube direct usually just works.
 
+## Web dashboard — link WhatsApp from your browser
+
+When the bot runs with a `PORT` (Render does this automatically), the same server also serves a **dashboard** at your Render URL (`https://damzd.onrender.com/` or whatever your service is called). No extra setup, no extra service.
+
+- **Everyone with the link** sees the live status: online/linking pill, uptime, command count, version — and a short "how to use the bot" card. No PIN needed. That's the "other users" view.
+- **You (the owner)** unlock the owner panel with the dashboard PIN (`config.js` → `dashboard.pin`, or set the `DASHBOARD_PIN` env var on Render — then restart). Unlocked, you get:
+  - the **live QR**, refreshing itself while WhatsApp waits for a scan — no more reading QRs from the Render logs;
+  - **pairing-code linking**: type your number (`2348012345678`), get the 8-digit code on screen, enter it on your phone under *Linked devices → Link with phone number instead*;
+  - **Unlink / clear session**, for when you want to re-link fresh.
+
+The PIN is required for everything that touches the session, because the QR links a **full-access** device — never share it. Health checks can point at `/` or `/healthz` (both answer 200).
+
 ## Downloader providers — `song` / `ytmp3` / `ytmp4` (the NABEES replacement)
 
 `song calm down by rema` and `video calm down by rema` work **by name** (YouTube's own search, no API key) or with a link. Downloads walk a provider chain, first success wins:
