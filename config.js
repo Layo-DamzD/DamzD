@@ -75,16 +75,29 @@ const config = {
     //   ✗ Botcahx      — api.botcahx.biz.id is DEAD (NXDOMAIN, retest 2026-11-28)
     //   ✗ Agatz        — api.agatz.xyz is bot-walled (JS challenge on every API
     //                    path) — unusable server-to-server
-    //   ✓ Siputzx      — host alive, but yta/ytv are NOT keyless despite the
-    //                    site's docs: keyless → 404 "Route not found on upstream
-    //                    nodes"; apikey=demo AND a made-up key → 429 rate limit
-    //                    (matrix retest 2026-11-28) — all placeholder keys share
+    //   ✓ Siputzx      — main API has NO YouTube routes anymore (they moved to
+    //                    the dedicated youtubedl.siputzx.my.id engine — see
+    //                    siputzxYtdl below). yta/ytv here are NOT keyless
+    //                    despite their docs: keyless → 404 "Route not found on
+    //                    upstream nodes"; apikey=demo AND a made-up key → 429
+    //                    (matrix retest 2026-11-28) — placeholder keys share
     //                    one pool. Keep 'demo' (it recovers on its own); a
     //                    REGISTERED free key (docs.siputzx.my.id, community:
     //                    t.me/siputzxapi) is the real reliability fix.
     freeApis: [
       { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
     ],
+    // Siputzx's DEDICATED YouTube engine — youtubedl.siputzx.my.id. Open source
+    // (github.com/siputzx/youtubedl, MIT): Rust + ffmpeg + YouTube cookies on
+    // their side, and instead of an apikey every client solves a tiny
+    // Proof-of-Work hash (difficulty 1 ≈ 6 sha256 tries, sub-millisecond).
+    // Our client (lib/downloader.js viaSiputzxYtdl) is implemented and the
+    // full handshake was live-verified 2026-11-29 end to end (challenge →
+    // solve → verify → pow_session → poll), but their extraction backend is
+    // broken that day — every task fails with "All format attempts failed"
+    // (matches their own status-page incident). Flip enabled to true when
+    // they fix it; nothing else to change. Re-test: scripts/test-siputzx-ytdl.js
+    siputzxYtdl: { enabled: false, host: 'https://youtubedl.siputzx.my.id' },
     // ✓ songApi — JioSaavn is BACK: the project's official demo host moved
     //   from the dead saavn.dev to saavn.sumit.co. Live-tested 2026-11-28:
     //   /api/search/songs answers real songs and the 320 kbps link

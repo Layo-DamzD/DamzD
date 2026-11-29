@@ -194,7 +194,19 @@ module.exports = [
         failures.push(`free APIs: ${e.message}`);
       }
 
-      // 4 — JioSaavn song fallback (no YouTube involved, 320kbps)
+      // 4 — Siputzx's dedicated YouTube engine (keyless, PoW) — off until their
+      //     extraction backend recovers; flip config.downloader.siputzxYtdl.enabled
+      if (config.downloader?.siputzxYtdl?.enabled) {
+        try {
+          const media = await downloader.viaSiputzxYtdl('audio', found.url);
+          const buf = await urlToBuffer(media.url, 80 * 1024 * 1024);
+          return void (await sendAudioResult(ctx, buf, media.title || title, found.lengthSeconds, 'via Siputzx ytdl'));
+        } catch (e) {
+          failures.push(`Siputzx ytdl: ${e.message}`);
+        }
+      }
+
+      // 5 — JioSaavn song fallback (no YouTube involved, 320kbps)
       if (config.downloader?.songApi) {
         try {
           const song = await downloader.songViaSaavn(query);
@@ -279,6 +291,17 @@ module.exports = [
         return void (await sendVideoResult(ctx, buf, media.title || title, '', found.lengthSeconds));
       } catch (e) {
         failures.push(`free APIs: ${e.message}`);
+      }
+
+      // 4 — Siputzx's dedicated YouTube engine (keyless, PoW)
+      if (config.downloader?.siputzxYtdl?.enabled) {
+        try {
+          const media = await downloader.viaSiputzxYtdl('video', found.url);
+          const buf = await urlToBuffer(media.url, 110 * 1024 * 1024);
+          return void (await sendVideoResult(ctx, buf, media.title || title, '', found.lengthSeconds));
+        } catch (e) {
+          failures.push(`Siputzx ytdl: ${e.message}`);
+        }
       }
 
       await ctx.react('😭');
