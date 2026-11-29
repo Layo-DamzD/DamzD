@@ -84,6 +84,22 @@ const config = {
     //                    one pool. Keep 'demo' (it recovers on its own); a
     //                    REGISTERED free key (docs.siputzx.my.id, community:
     //                    t.me/siputzxapi) is the real reliability fix.
+    //   ✗ DavidCyril   — RELOCATED, not dead: the API lives at
+    //                    apis.davidcyril.name.ng (api.davidcyriltech.my.id is
+    //                    NXDOMAIN). Live-tested 2026-11-29 with the owner's
+    //                    dc_live_ key: extraction WORKS — /download/aiov2 and
+    //                    /youtube/mp444 return real titles + googlevideo URLs,
+    //                    /download/y2mate/mp3 returns an audio tunnel link.
+    //                    BUT every media link 403s from a DATACENTER IP (both
+    //                    UAs, ranged GETs): googlevideo URLs are IP-locked to
+    //                    their extraction server, and their yt-dl.click tunnels
+    //                    are Cloudflare-blocked. The dc_live_ key changed
+    //                    nothing (keyless gets identical answers). That's why
+    //                    200+ GitHub bots integrate it — they run on IPs the
+    //                    links accept. If the bot ever moves to such a host,
+    //                    paste these into downloader.api to activate instantly:
+    //                      audio: https://apis.davidcyril.name.ng/download/y2mate/mp3?url={url}&apikey=<key>
+    //                      video: https://apis.davidcyril.name.ng/download/aiov2?url={url}&apikey=<key>
     freeApis: [
       { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
     ],
