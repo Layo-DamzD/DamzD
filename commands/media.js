@@ -206,14 +206,29 @@ module.exports = [
         }
       }
 
-      // 5 — JioSaavn song fallback (no YouTube involved, 320kbps)
+      // 5 — JioSaavn song fallback (no YouTube involved, 320kbps) — results
+      //     are scored against the YouTube title so a loose match never ships
       if (config.downloader?.songApi) {
         try {
-          const song = await downloader.songViaSaavn(query);
+          const song = await downloader.songViaSaavn(query, title);
           const buf = await urlToBuffer(song.url, 80 * 1024 * 1024);
           return void (await sendAudioResult(ctx, buf, song.title, 0, 'via the song fallback API'));
         } catch (e) {
           failures.push(`song fallback: ${e.message}`);
+        }
+      }
+
+      // 6 — Spotify via DavidCyril — the international unlock (phonk,
+      //     Nigerian, game OSTs, everything JioSaavn lacks): live-verified
+      //     320kbps MP3 that serves from datacenter IPs. Bridges: DavidCyril
+      //     search (Free plan = 50 req/month) or odesli with a key.
+      if (config.downloader?.davidcyril?.key) {
+        try {
+          const sp = await downloader.songViaSpotify(query, found.url, title);
+          const buf = await urlToBuffer(sp.url, 80 * 1024 * 1024);
+          return void (await sendAudioResult(ctx, buf, sp.title || title, found.lengthSeconds, 'via Spotify'));
+        } catch (e) {
+          failures.push(`spotify: ${e.message}`);
         }
       }
 

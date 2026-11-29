@@ -75,21 +75,32 @@ const config = {
     //   ✗ Botcahx      — api.botcahx.biz.id is DEAD (NXDOMAIN, retest 2026-11-28)
     //   ✗ Agatz        — api.agatz.xyz is bot-walled (JS challenge on every API
     //                    path) — unusable server-to-server
-    //   ✓ Siputzx      — main API has NO YouTube routes anymore (they moved to
-    //                    the dedicated youtubedl.siputzx.my.id engine — see
-    //                    siputzxYtdl below). yta/ytv here are NOT keyless
-    //                    despite their docs: keyless → 404 "Route not found on
-    //                    upstream nodes"; apikey=demo AND a made-up key → 429
-    //                    (matrix retest 2026-11-28) — placeholder keys share
-    //                    one pool. Keep 'demo' (it recovers on its own); a
-    //                    REGISTERED free key (docs.siputzx.my.id, community:
-    //                    t.me/siputzxapi) is the real reliability fix.
+    //   ✗ Siputzx main — CORRECTED 2026-11-29 by reading their own source
+    //                    (github.com/siputzx/apisku): the main API has NO
+    //                    YouTube downloader routes at all — router/downloader/
+    //                    only has tiktok/spotify/facebook/etc. The yta/ytv
+    //                    calls never existed: keyless → 404 upstream, and the
+    //                    429s we saw were the rate limiter answering BEFORE
+    //                    route matching (a paid apikey system — Midtrans in
+    //                    .env.example). A registered key could never have
+    //                    fixed this; the freeApis entry below was a phantom
+    //                    route and is now removed. YouTube lives ONLY on the
+    //                    dedicated engine (siputzxYtdl below).
+    //   ✗ Cobalt        — public community instances are YouTube-walled from
+    //                    datacenter IPs: pybalt's aggregator (dwnld.nichind.dev,
+    //                    160 instances) returned content.no_valid_content on
+    //                    15/15 candidates for every test video (2026-11-29).
+    //                    Community fleets get banned by YouTube fast.
+    //   ✗ Lyrics        — hosted Siputzx musixmatch route is 503 "All nodes
+    //                    failed" (2026-11-29); no working lyrics source wired.
     //   ✗ DavidCyril   — RELOCATED, not dead: the API lives at
     //                    apis.davidcyril.name.ng (api.davidcyriltech.my.id is
     //                    NXDOMAIN). Live-tested 2026-11-29 with the owner's
     //                    dc_live_ key: extraction WORKS — /download/aiov2 and
     //                    /youtube/mp444 return real titles + googlevideo URLs,
     //                    /download/y2mate/mp3 returns an audio tunnel link.
+    //                    /download/y2mate/mp3 returns an audio tunnel link,
+    //                    and /download/savetube is broken too (null extraction).
     //                    BUT every media link 403s from a DATACENTER IP (both
     //                    UAs, ranged GETs): googlevideo URLs are IP-locked to
     //                    their extraction server, and their yt-dl.click tunnels
@@ -100,9 +111,25 @@ const config = {
     //                    paste these into downloader.api to activate instantly:
     //                      audio: https://apis.davidcyril.name.ng/download/y2mate/mp3?url={url}&apikey=<key>
     //                      video: https://apis.davidcyril.name.ng/download/aiov2?url={url}&apikey=<key>
-    freeApis: [
-      { name: 'Siputzx', audio: 'https://api.siputzx.my.id/api/d/yta?apikey=demo&url={url}', video: 'https://api.siputzx.my.id/api/d/ytv?apikey=demo&url={url}' },
-    ],
+    //   ✓ DavidCyril /spotifydl — EXCEPTION (2026-11-29, late): SPOTIFY URLs
+    //     deliver fine — signed dlapi.app MP3, ranged-GET verified audio/mpeg
+    //     at 320 kbps. No IP-lock (unlike every YouTube path). Free plan caps
+    //     ALL DavidCyril requests at 50/month (2026-11 pool burnt while
+    //     testing; resets 2026-12-01). Wired as the international song source:
+    //     step 6 in commands/media.js → downloader.songViaSpotify. Name→URL
+    //     bridges: their /search/spotify (text param) or odesli with a key.
+    // Kept empty: the only listed entry pointed at the phantom Siputzx route
+    // (see census above). The framework stays — any working GET-style endpoint
+    // can be dropped in here anytime.
+    freeApis: [],
+    // Spotify bridge config (used by downloader.songViaSpotify — song step 6):
+    davidcyril: {
+      base: 'https://apis.davidcyril.name.ng',
+      key: 'dc_live_ktBYGyt4QrtuXA0rG3Wdxc3IA_ShPAqB',
+    },
+    // odesli (song.link) free key — alternate YouTube→Spotify bridge, from
+    // odesli.co (anonymous API answers 401 since 2026-11-29)
+    odesliKey: '',
     // Siputzx's DEDICATED YouTube engine — youtubedl.siputzx.my.id. Open source
     // (github.com/siputzx/youtubedl, MIT): Rust + ffmpeg + YouTube cookies on
     // their side, and instead of an apikey every client solves a tiny
