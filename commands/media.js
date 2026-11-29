@@ -218,11 +218,22 @@ module.exports = [
         }
       }
 
-      // 6 — Spotify via DavidCyril — the international unlock (phonk,
+      // 6 — Audius (keyless, no quota — phonk/electronic home turf): the
+      //     stream serves 320kbps from datacenter IPs; honest title match
+      //     plus ±8s duration check keeps sped-up/remix edits out
+      try {
+        const au = await downloader.songViaAudius(query, title, found.lengthSeconds);
+        const buf = await urlToBuffer(au.url, 80 * 1024 * 1024);
+        return void (await sendAudioResult(ctx, buf, au.title, found.lengthSeconds, 'via Audius'));
+      } catch (e) {
+        failures.push(`Audius: ${e.message}`);
+      }
+
+      // 7 — Spotify via DavidCyril — the international unlock (phonk,
       //     Nigerian, game OSTs, everything JioSaavn lacks): live-verified
       //     320kbps MP3 that serves from datacenter IPs. Bridges: DavidCyril
-      //     search (Free plan = 50 req/month) or odesli with a key.
-      if (config.downloader?.davidcyril?.key) {
+      //     search or odesli with a key; requests rotate across the key pool.
+      if (config.downloader?.davidcyril) {
         try {
           const sp = await downloader.songViaSpotify(query, found.url, title);
           const buf = await urlToBuffer(sp.url, 80 * 1024 * 1024);

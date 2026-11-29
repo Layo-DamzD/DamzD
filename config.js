@@ -118,14 +118,32 @@ const config = {
     //     testing; resets 2026-12-01). Wired as the international song source:
     //     step 6 in commands/media.js → downloader.songViaSpotify. Name→URL
     //     bridges: their /search/spotify (text param) or odesli with a key.
+    //   ✓ Audius       — LIVE 2026-11-29: api.audius.co /v1/tracks/search +
+    //                    /v1/tracks/{id}/stream serve 320kbps MP3 from
+    //                    datacenter IPs, keyless, no quota, ranged GETs work.
+    //                    Phonk/electronic exact; Nigerian/mainstream game OSTs
+    //                    = fan remixes only → the title+duration guard in
+    //                    songViaAudius rejects them honestly. Song step 6.
+    //   ✗ Audiomack    — OAuth search works (public web-player key from
+    //                    DamzD-Bot) but /music/play answers 403 "Not
+    //                    authorized" from datacenter IPs (2026-11-29).
+    //   ✗ SoundCloud   — DavidCyril /download/soundcloud upstream is 530-dead;
+    //                    /search/soundcloud works but delivery doesn't.
     // Kept empty: the only listed entry pointed at the phantom Siputzx route
     // (see census above). The framework stays — any working GET-style endpoint
     // can be dropped in here anytime.
     freeApis: [],
-    // Spotify bridge config (used by downloader.songViaSpotify — song step 6):
+    // Spotify bridge config (used by downloader.songViaSpotify — song step 7).
+    // Fresh keys 2026-11-29: the first dc_live_ key burnt its 50/month pool
+    // during testing. Each key is its OWN 50/month pool and burnt keys are
+    // skipped automatically (rotation in lib/downloader.js davidcyrilJson).
     davidcyril: {
       base: 'https://apis.davidcyril.name.ng',
-      key: 'dc_live_ktBYGyt4QrtuXA0rG3Wdxc3IA_ShPAqB',
+      keys: [
+        'dc_live_u-ZhP1X_lbCYyWerQgOwmckkZtc_XOGg',
+        'dc_live_KF6hoFr0_CHPHJ61ybtMep3FpnoVokS7',
+        'dc_live_L5rCjPW56jo3kmcpERmxOkwg1lXcfkyQ',
+      ],
     },
     // odesli (song.link) free key — alternate YouTube→Spotify bridge, from
     // odesli.co (anonymous API answers 401 since 2026-11-29)
