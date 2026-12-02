@@ -5,6 +5,8 @@
  * groupdesc, warn, warnlist).
  */
 const store = require('../lib/store');
+const botwar = require('../lib/botwar');
+const config = require('../config');
 
 function digits(jid) {
   return String(jid || '').split('@')[0];
@@ -491,6 +493,34 @@ module.exports = [
       }
       await ctx.reply('👋 Alright — goodbye everyone! (leaving now)');
       await ctx.sock.groupLeave(ctx.jid);
+    },
+  },
+  {
+    name: 'botwar',
+    aliases: ['supremacy', 'crown'],
+    category: 'group',
+    desc: 'Bot-superiority mode: every media command gets an instant 👑 claim, and if a rival bot answers with media afterwards, DamzD taunts it. Honest limits: a rival bot runs on its owner\'s server and cannot be silenced remotely — but the crown lands first, every time.',
+    short: '👑 claim every command + taunt rival bots',
+    usage: 'botwar on | off',
+    groupOnly: true,
+    adminOnly: true,
+    async run(ctx) {
+      const arg = (ctx.args?.[0] || '').toLowerCase();
+      if (!['on', 'off'].includes(arg)) {
+        const st = botwar.isOn(ctx.jid)
+          ? '*ON* — media commands are 👑-claimed and rival bot media answers get taunted'
+          : '*OFF*';
+        const p = store.data.prefix || config.prefix;
+        return ctx.reply(
+          `👑 Bot-superiority is ${st}.\nFlip it: *${p}botwar on* / *${p}botwar off*\n\n`
+          + '_Honest limits: I cannot switch a rival bot off — it runs on its owner\'s server. '
+          + 'What I do is land the 👑 on every command before they answer, and clap back the moment they drop media in my shadow._'
+        );
+      }
+      const on = botwar.setWar(ctx.jid, arg === 'on');
+      return ctx.reply(on
+        ? '👑 *Bot-superiority ON.* Every command gets the crown first — rivals eat the taunt.'
+        : '👑 Bot-superiority *OFF* for this group. The crown rests.');
     },
   },
 ];

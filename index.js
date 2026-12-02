@@ -30,6 +30,7 @@ const config = require('./config');
 const commandsApi = require('./lib/commands');
 const store = require('./lib/store');
 const antidel = require('./lib/antidel');
+const botwar = require('./lib/botwar');
 const dashboard = require('./lib/dashboard');
 const selfapi = require('./lib/selfapi');
 const { handleMessage, onGroupParticipants } = require('./lib/handler');
@@ -214,6 +215,9 @@ async function start() {
       // antidelete first: cache incoming messages / catch "deleted for
       // everyone" revokes (the command handler skips protocol messages)
       await antidel.observe(sock, m);
+      // bot-superiority: 👑-claim commands / taunt rival bots when war mode
+      // is on for this group (fire-and-forget — never slow the loop)
+      botwar.observe(sock, m).catch(() => {});
       // eslint-disable-next-line no-await-in-loop
       await handleMessage(sock, m);
     }
