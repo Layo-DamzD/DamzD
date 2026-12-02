@@ -136,7 +136,7 @@ module.exports = [
     name: 'ytmp3',
     aliases: ['yta', 'song'],
     category: 'tools',
-    desc: "Download any YouTube video as audio (MP3) — send a song NAME and I'll find it, or paste a YouTube link. Every genre works: western, pop, rock, type beats, montagem/DJ sets, afrobeats. Chain: your API → YouTube direct → free bot APIs → JioSaavn; sets 30–60 min arrive as a document",
+    desc: "Download any YouTube video as audio (MP3) — send a song NAME and I'll find it, or paste a YouTube link. Every genre works: western, pop, rock, type beats, montagem/DJ sets, afrobeats. Chain: JioSaavn (Indian) → Audius (phonk/electronic, keyless) → Spotify (western/afrobeats/game OSTs — anonymous search, 320kbps); sets 30–60 min arrive as a document",
     short: 'song → audio (all genres, long sets OK)',
     usage: 'song calm down by rema · song montagem phonk set · ytmp3 https://youtu.be/…',
     async run(ctx) {
