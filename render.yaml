@@ -1,24 +1,50 @@
-# Render Blueprint for DamzD — deploy with "New → Blueprint" after picking
-# this repo, or use it as a reference when creating the service manually.
-#
-# ⚠ Two things every Render user should know:
-#  1. The QR / pairing code appears in the service LOGS on first boot
-#     (WhatsApp → Settings → Linked devices → scan from the log screen,
-#     or set PAIRING_PHONE below and type the 8-char code instead).
-#  2. Free tier disks are EPHEMERAL: every restart/redeploy wipes the
-#     session → you scan the QR again. For an always-on bot attach a
-#     persistent disk (paid) mounted at /opt/render/project/src/session
-#     or run the bot at home/Termux instead.
+# Render Blueprint — DamzD WhatsApp bot (v2.0.1, FEI-XMD engine underneath)
+# Deploy: Render Dashboard → New → Blueprint → pick this repo.
+# Docs: https://render.com/docs/blueprint-spec
 services:
   - type: web
     name: damzd
     runtime: node
     plan: free
+    healthCheckPath: /health
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /
+    autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: "22"
-      - key: PAIRING_PHONE
-        sync: false # your number with country code, e.g. 2348012345678 — set it in the dashboard
+        value: "22.12.0"
+      - key: BOT_NAME
+        value: DamzD
+      - key: BOT_VERSION
+        value: "2.4.2"
+      - key: OWNER_NAME
+        sync: false    # your name, e.g. Layo
+      - key: OWNER_NUMBER
+        sync: false    # international format, no + — e.g. 2348000000000
+      - key: GROQ_API_KEY
+        sync: false    # free key from console.groq.com
+      # public = everyone in chats can use commands; private = owner only.
+      # Flip from WhatsApp with .mode if the engine gains one.
+      - key: BOT_MODE
+        value: public
+      - key: PREFIX
+        value: "."
+      - key: LOG_LEVEL
+        value: warn
+      # Where the bot keeps its pairing session and the view-once/activity
+      # stores. Render free disks are ephemeral — a redeploy re-pairs.
+      - key: FEI_SESSION_DIR
+        value: ./auth_info_baileys
+      - key: FEI_DATA_DIR
+        value: ./data
+      # After the first deploy, set this to the service URL Render gives you
+      # (e.g. https://damzd.onrender.com) — .menu and the connect card show it.
+      - key: BOT_URL
+        sync: false
+      # Full mainstream songs via .song need this key (get one at
+      # apis.nabeestech.com). Without it .song still delivers full tracks
+      # from Audius, Audiomack and SoundCloud whenever the artist's real
+      # upload is there, and otherwise the identified song + YouTube link —
+      # no 30-second previews, ever.
+      - key: NABEES_API_KEY
+        sync: false

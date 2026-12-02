@@ -1,226 +1,362 @@
-/**
- * GENERAL — menu (with sections), help, ping, runtime, owner + the
- * about/alive/time/date/version/jid/whoami status commands.
- */
-const fs = require('fs');
-const config = require('../config');
-const commandsApi = require('../lib/commands');
-const store = require('../lib/store');
-const { SECTIONS, resolveSection, mainMenu, sectionMenu, buildHelp } = require('../lib/menu');
-const { fmtUptime, timeIn, dateIn, msgTimeSec } = require('../lib/utils');
+// General commands — with the ORIGINAL DamzD v1.4.44 boxed megamenu,
+// recovered from git history (commit 56d21ba) and ported onto the current
+// runtime: .menu shows the section overview, .help the full list, both as
+// ONE captioned message with the bot's own picture, .menu <section> and
+// .help <command> open details. No FEI image, no chunked jampacked sends.
+import { botImagePayload } from "../src/bot-image.js";
 
-function humanModeOn() {
-  return store.data.humanMode !== undefined ? store.data.humanMode : config.defaultHumanMode;
+function messageTimestampMs(message) {
+  const raw = message && message.messageTimestamp;
+  const value = raw && typeof raw.toNumber === "function" ? raw.toNumber() : Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return value > 1000000000000 ? value : value * 1000;
 }
 
-function accessModeNow() {
-  return store.data.accessMode || config.defaultAccessMode || 'public';
+function ownerNumber(config) {
+  const owners = Array.isArray(config.ownerNumbers) ? config.ownerNumbers : [];
+  return String(owners[0] || "").replace(/\D/g, "");
 }
 
-async function sendWithImage(ctx, text) {
-  if (config.menuImage && fs.existsSync(config.menuImage)) {
-    await ctx.send(
-      { image: fs.readFileSync(config.menuImage), caption: text },
-      { quoted: ctx.m }
-    );
-  } else {
-    await ctx.reply(text);
+// The menu boxes. DamzD's own look, drawn the same way the classic megabots
+// draw theirs: a header block with the live version, mode, uptime and loaded
+// command count, then one box per section, then the brand line.
+const BOX_TOP = "╭──〔 ";
+const BOX_LINE = "│  ";
+const BOX_BOTTOM = "╰────────────────";
+const MENU_ENDING = "✦ " + mbold("POWERED BY GREAT DAMZD");
+
+const ICONS = {
+  General: "🤖",
+  "AI & Chat": "💬",
+  "AI Media": "🎨",
+  News: "📰",
+  Downloads: "📥",
+  Games: "🎮",
+  Fun: "🎉",
+  Canvas: "🖼",
+  Tools: "🛠",
+  "Media & Tools": "🛠",
+  Privacy: "🔒",
+  "Chat & Privacy": "🔒",
+  Status: "📱",
+  Channel: "📢",
+  Owner: "👑"
+};
+
+// Mathematical Sans-Serif Bold — 𝗹𝗶𝗸𝗲 𝘁𝗵𝗶𝘀. Plain punctuation (spaces,
+// dots, dashes, &) passes through untouched.
+function mbold(text) {
+  return String(text).split("").map(ch => {
+    const code = ch.codePointAt(0);
+    if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d5d4 + code - 65);
+    if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d5ee + code - 97);
+    if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ec + code - 48);
+    return ch;
+  }).join("");
+}
+
+function capitalize(text) {
+  return String(text || "").charAt(0).toUpperCase() + String(text || "").slice(1);
+}
+
+function groupedCategories(commands) {
+  const categories = new Map();
+  for (const command of commands || []) {
+    if (command.hidden) continue;
+    const list = categories.get(command.category) || [];
+    list.push(command);
+    categories.set(command.category, list);
   }
+  return categories;
 }
 
-module.exports = [
+function sectionTitle(category) {
+  return BOX_TOP + (ICONS[category] || "•") + " " + mbold(String(category).toUpperCase()) + " 〕";
+}
+
+// Everything registered, aliases included — that is what "loaded" means here.
+function loadedCount(commands) {
+  return (commands || []).reduce((total, command) => total + 1 + (command.aliases?.length || 0), 0);
+}
+
+function uptimeText() {
+  const seconds = Math.floor(process.uptime());
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const parts = [];
+  if (days) parts.push(days + "d");
+  if (hours) parts.push(hours + "h");
+  parts.push(minutes + "m");
+  return parts.join(" ");
+}
+
+function menuHeader(commands, config) {
+  return [
+    BOX_TOP + "⚡ " + config.name + " 〕",
+    BOX_LINE + "◇ " + mbold("VERSION") + ": " + (config.version || "1.0.0"),
+    BOX_LINE + "◇ " + mbold("OWNER") + ": " + (config.ownerName || "the owner"),
+    BOX_LINE + "◇ " + mbold("MODE") + ": " + String(config.defaultMode || "public").toUpperCase(),
+    BOX_LINE + "◇ " + mbold("UPTIME") + ": " + uptimeText(),
+    BOX_LINE + "◇ " + mbold("COMMANDS LOADED") + ": " + loadedCount(commands),
+    "│"
+  ].join("\n");
+}
+
+function buildCategoryOverview(commands, config) {
+  const categories = groupedCategories(commands);
+  const lines = [menuHeader(commands, config)];
+  lines.push(BOX_TOP + "⌂ " + mbold("SECTIONS") + " 〕");
+  for (const [category, list] of categories.entries()) {
+    lines.push(BOX_LINE + "› " + (ICONS[category] || "•") + " " +
+      mbold(String(category).toUpperCase()) + " — " + list.length +
+      (list.length === 1 ? " command" : " commands"));
+  }
+  lines.push(
+    BOX_BOTTOM,
+    "",
+    "Send " + config.prefix + "menu <section> to open one — e.g. " + config.prefix + "menu news.",
+    "Beyond commands: just talk to me in a normal message and I will reply like a person would.",
+    "Send me a TikTok, YouTube, Instagram or Facebook link and I will fetch the media for you."
+  );
+  return lines.join("\n") + "\n\n" + MENU_ENDING;
+}
+
+function buildFullList(commands, config) {
+  const boxes = [menuHeader(commands, config)];
+  for (const [category, list] of groupedCategories(commands).entries()) {
+    boxes.push(sectionTitle(category));
+    for (const command of list) {
+      boxes.push(BOX_LINE + "› " + config.prefix + command.name + " — " + capitalize(command.description));
+    }
+    boxes.push(BOX_BOTTOM);
+  }
+  boxes.push("", "And you can always just talk to me normally.", "", MENU_ENDING);
+  return boxes.join("\n");
+}
+
+function buildSection(commands, config, wanted) {
+  const lower = String(wanted || "").trim().toLowerCase();
+  const matches = new Map();
+  for (const command of commands || []) {
+    if (command.hidden) continue;
+    if (String(command.category).toLowerCase() === lower) {
+      matches.set(command.category, [...(matches.get(command.category) || []), command]);
+    }
+  }
+  if (!matches.size) return null;
+  const boxes = [];
+  for (const [category, list] of matches.entries()) {
+    boxes.push(sectionTitle(category));
+    for (const command of list) {
+      boxes.push(BOX_LINE + "› " + config.prefix + command.name + " — " + capitalize(command.description));
+    }
+    boxes.push(BOX_BOTTOM);
+  }
+  return boxes.join("\n") + "\n\n" + MENU_ENDING;
+}
+
+function buildCommandDetail(commands, config, wanted) {
+  const lower = String(wanted || "").toLowerCase().replace(/^\./, "").trim();
+  for (const command of commands || []) {
+    if (command.hidden) continue;
+    const names = [command.name, ...(command.aliases || [])];
+    if (!names.includes(lower)) continue;
+    const lines = [
+      BOX_TOP + (ICONS[command.category] || "•") + " " + config.prefix + mbold(command.name.toUpperCase()) + " 〕",
+      BOX_LINE + "› " + capitalize(command.description),
+      BOX_LINE + "› " + mbold("CATEGORY") + ": " + command.category
+    ];
+    if ((command.aliases || []).length) {
+      lines.push(BOX_LINE + "› " + mbold("ALSO") + ": " + command.aliases.map(a => config.prefix + a).join(", "));
+    }
+    lines.push(BOX_BOTTOM);
+    return lines.join("\n");
+  }
+  return null;
+}
+
+// The bot's picture and the menu text go out as ONE message — the picture
+// with the text as its caption, the way the big menus deliver. A missing or
+// broken picture never blocks the text: it degrades to a plain reply.
+async function sendMenuWithImage(ctx, text) {
+  const payload = botImagePayload(ctx.config);
+  if (payload) {
+    try {
+      await ctx.send({ ...payload, caption: text });
+      return;
+    } catch { /* fall through to a plain reply */ }
+  }
+  await ctx.reply(text);
+}
+
+const commands = [
   {
-    name: 'menu',
-    aliases: ['commands', 'allcmds'],
-    category: 'general',
-    desc: 'The sections at a glance — open one with menu <section>',
-    short: 'show my sections',
-    usage: 'menu <section> — e.g. menu fun',
-    async run(ctx) {
-      const all = commandsApi.list();
-      const arg = (ctx.args[0] || '').toLowerCase();
-      if (arg) {
-        const key = resolveSection(arg);
-        if (!key) {
-          return ctx.reply(
-            `No section called *"${arg}"*. Sections: ${SECTIONS.map((s) => s.title.toLowerCase()).join(' · ')}`
-          );
-        }
-        return sendWithImage(ctx, sectionMenu(config, key, all));
-      }
-      await sendWithImage(ctx, mainMenu(config, all, process.uptime(), accessModeNow(), humanModeOn()));
-    },
-  },
-  {
-    name: 'help',
-    aliases: ['h'],
-    category: 'general',
-    desc: 'The full list of every section, or explain one command in plain words',
-    short: 'how does <command> work?',
-    usage: 'help <command> — e.g. help ggs',
-    async run(ctx) {
-      const q = (ctx.args[0] || '').toLowerCase();
-      if (!q) {
-        const sectionKey = resolveSection(''); // placeholder to keep linters calm
-        void sectionKey;
-        return sendWithImage(ctx, mainMenu(config, commandsApi.list(), process.uptime(), accessModeNow(), humanModeOn()));
-      }
-      const cmd = commandsApi.find(q);
-      if (!cmd) {
-        return ctx.reply(
-          `I don't know *"${q}"* — open a section with ${config.prefix}menu <section>, then try again.`
+    name: "menu",
+    aliases: ["sections"],
+    category: "General",
+    description: "show my sections at a glance",
+    run: async ctx => {
+      const wanted = String(ctx.args || "").trim();
+      const section = wanted ? buildSection(ctx.commands, ctx.config, wanted) : null;
+      if (wanted && !section) {
+        await ctx.reply(
+          "I do not have a section called *" + wanted + "*. Send " + ctx.config.prefix + "menu to see the list of sections."
         );
+        return;
       }
-      await ctx.reply(buildHelp(config, cmd));
-    },
+      await sendMenuWithImage(ctx, section || buildCategoryOverview(ctx.commands, ctx.config));
+    }
   },
   {
-    name: 'ping',
-    aliases: ['pong'],
-    category: 'general',
-    desc: 'Check that I am online, plus my response speed',
-    short: 'am I online?',
-    usage: 'ping',
-    async run(ctx) {
-      const latency = Math.max(0, Math.round(Date.now() - msgTimeSec(ctx.m) * 1000));
-      const shown = latency > 9999 ? '~1s+' : `${Math.min(latency, 9999)} ms`;
+    name: "help",
+    aliases: ["commands", "allcommands", "cmds"],
+    category: "General",
+    description: "the full list of every command and what it does",
+    run: async ctx => {
+      const wanted = String(ctx.args || "").trim();
+      if (!wanted) {
+        await sendMenuWithImage(ctx, buildFullList(ctx.commands, ctx.config));
+        return;
+      }
+      const detail = buildCommandDetail(ctx.commands, ctx.config, wanted);
+      if (detail) {
+        await ctx.reply(detail);
+        return;
+      }
+      const section = buildSection(ctx.commands, ctx.config, wanted);
+      if (section) {
+        await ctx.reply(section);
+        return;
+      }
       await ctx.reply(
-        `${config.botEmoji} Pong — I'm awake.\n` +
-          `┃ response time: ${shown}\n` +
-          `┃ online for: ${fmtUptime(process.uptime(), true)}\n` +
-          `┃ commands loaded: ${commandsApi.list().filter((c) => !c.hidden).length}\n` +
-          `┃ mode: ${accessModeNow().toUpperCase()}`
+        "I do not know *" + wanted + "*. Send " + ctx.config.prefix + "help for everything I understand."
       );
-    },
+    }
   },
   {
-    name: 'alive',
-    aliases: [],
-    category: 'general',
-    desc: 'Show my status, mode and uptime at a glance',
-    short: 'status + mode + uptime',
-    usage: 'alive',
-    async run(ctx) {
-      const chat = ctx.isGroup ? store.chat(ctx.jid) : null;
+    name: "ping",
+    category: "General",
+    description: "check that I am online",
+    run: async ctx => {
+      const timestamp = messageTimestampMs(ctx.msg);
+      const responseMs = timestamp === null ? null : Math.max(0, Date.now() - timestamp);
       await ctx.reply(
-        `╭━━〔 ⚡ ${config.botName} 〕━━┈⊷\n` +
-          `┃ ◇ STATUS: alive and replying ✅\n` +
-          `┃ ◇ VERSION: ${config.botVersion}\n` +
-          `┃ ◇ OWNER: ${config.ownerName}\n` +
-          `┃ ◇ MODE: ${accessModeNow().toUpperCase()}\n` +
-          `┃ ◇ UPTIME: ${fmtUptime(process.uptime(), true)}\n` +
-          `┃ ◇ PREFIX: ${store.data.prefix || config.prefix}\n` +
-          `┃ ◇ MY TIME: ${timeIn(config.timezone)}\n` +
-          `╰━━━━━━━━━━━━┈⊷${chat && chat.antilink ? '\n┃ 🛡 antilink: ON in this group' : ''}`
+        BOX_TOP + "⚡ " + mbold("PING") + " 〕\n" +
+        BOX_LINE + "› " + mbold("STATUS") + ": " + (ctx.connectionOpen ? "alive and answering 🟢" : "connecting 🟡") + "\n" +
+        BOX_LINE + "› " + mbold("RESPONSE") + ": " + (responseMs === null ? "unavailable" : responseMs + " ms") + "\n" +
+        BOX_LINE + "› " + mbold("UPTIME") + ": " + uptimeText() + "\n" +
+        BOX_LINE + "› " + mbold("VERSION") + ": " + (ctx.config.version || "1.0.0") + "\n" +
+        BOX_BOTTOM + "\n" + MENU_ENDING
       );
-    },
+    }
   },
   {
-    name: 'about',
-    aliases: [],
-    category: 'general',
-    desc: 'Who I am',
-    short: 'who am I?',
-    usage: 'about',
-    async run(ctx) {
+    name: "alive",
+    aliases: ["uptime"],
+    category: "General",
+    description: "show my status, mode and uptime",
+    run: async ctx => {
       await ctx.reply(
-        `${config.botEmoji} *${config.botName}* — ${config.ownerName}'s WhatsApp assistant.\n\n` +
-          `I unlock view-once media, run groups (kick, antilink, welcomes, warnings), download YouTube media, make stickers, generate images, and I talk like a person — no spam footers, ever.\n\n` +
-          `Every command works with or without the dot. Just talk to me.`
+        BOX_TOP + "✅ " + mbold("ALIVE") + " 〕\n" +
+        BOX_LINE + "› " + mbold("STATUS") + ": " + (ctx.connectionOpen ? "online 🟢" : "connecting 🟡") + "\n" +
+        BOX_LINE + "› " + mbold("MODE") + ": " + String(ctx.mode || "public").toUpperCase() + "\n" +
+        BOX_LINE + "› " + mbold("UPTIME") + ": " + uptimeText() + "\n" +
+        BOX_LINE + "› " + mbold("OWNER") + ": " + (ctx.config.ownerName || "the owner") + "\n" +
+        BOX_BOTTOM + "\n" + MENU_ENDING
       );
-    },
+    }
   },
   {
-    name: 'version',
-    aliases: ['v'],
-    category: 'general',
-    desc: 'Show my version and connection status',
-    short: 'version + connection',
-    usage: 'version',
-    async run(ctx) {
-      await ctx.reply(`${config.botEmoji} ${config.botName} v${config.botVersion} — connection online ✓ (uptime ${fmtUptime(process.uptime(), true)})`);
-    },
-  },
-  {
-    name: 'runtime',
-    aliases: ['uptime'],
-    category: 'general',
-    desc: 'How long I have been running',
-    short: 'my uptime',
-    usage: 'runtime',
-    async run(ctx) {
-      await ctx.reply(`⏱ ${config.botName} has been online for ${fmtUptime(process.uptime(), true)}.`);
-    },
-  },
-  {
-    name: 'time',
-    aliases: ['mytime'],
-    category: 'general',
-    desc: 'The current time in Nigeria (WAT)',
-    short: 'current time (WAT)',
-    usage: 'time',
-    async run(ctx) {
-      await ctx.reply(`🕐 It's ${timeIn(config.timezone)} (WAT) right now.`);
-    },
-  },
-  {
-    name: 'date',
-    aliases: ['today'],
-    category: 'general',
-    desc: 'The current date in Nigeria',
-    short: 'today\'s date (WAT)',
-    usage: 'date',
-    async run(ctx) {
-      await ctx.reply(`📅 Today is ${dateIn(config.timezone)}.`);
-    },
-  },
-  {
-    name: 'jid',
-    aliases: ['chatjid'],
-    category: 'general',
-    desc: 'Show the JID of this chat (and the sender in groups)',
-    short: 'this chat\'s JID',
-    usage: 'jid',
-    async run(ctx) {
-      const lines = [`┃ chat jid: ${ctx.jid}`];
-      if (ctx.isGroup) lines.push(`┃ your jid: ${ctx.sender}`);
-      await ctx.reply(lines.join('\n'));
-    },
-  },
-  {
-    name: 'whoami',
-    aliases: [],
-    category: 'general',
-    desc: 'Show your WhatsApp sender information',
-    short: 'your sender info',
-    usage: 'whoami',
-    async run(ctx) {
-      const num = String(ctx.sender).split('@')[0];
+    name: "owner",
+    category: "General",
+    description: "Show DamzD owner details.",
+    run: async ctx => {
+      const number = ownerNumber(ctx.config);
       await ctx.reply(
-        `👤 ${ctx.pushName ? `*${ctx.pushName}*` : 'You'} (+${num})\n` +
-          `┃ jid: ${ctx.sender}\n` +
-          `┃ chat: ${ctx.isGroup ? 'group' : 'private'}\n` +
-          (ctx.isGroup ? `┃ admin here: ${ctx.senderAdmin ? 'yes' : 'no'}` : '').trim()
+        "👑 Owner: " + ctx.config.ownerName +
+        (number ? "\n📱 Owner number: +" + number : "")
       );
-    },
+    }
   },
   {
-    name: 'owner',
-    aliases: ['support', 'vcf'],
-    category: 'general',
-    desc: "Get the owner's contact card",
-    short: 'who runs me?',
-    usage: 'owner',
-    async run(ctx) {
-      const num = String(config.ownerNumber || ctx.botJid).replace(/\D/g, '');
-      const vcard =
-        `BEGIN:VCARD\nVERSION:3.0\nFN:${config.ownerName}\n` +
-        `TEL;type=CELL;type=VOICE;waid=${num}:+${num}\n` +
-        `END:VCARD`;
-      await ctx.send(
-        { contacts: { displayName: config.ownerName, contacts: [{ vcard }] } },
-        { quoted: ctx.m }
+    name: "support",
+    category: "General",
+    description: "Show support guidance for DamzD.",
+    run: async ctx => {
+      await ctx.reply(
+        "🛟 " + ctx.config.name + " Support\nFor setup help or bug reports, contact " +
+        ctx.config.ownerName + ".\n\nGitHub: https://github.com/Layo-DamzD/DamzD-Bot"
       );
-    },
+    }
   },
+  {
+    name: "time",
+    category: "General",
+    description: "Show the current server time in Nigeria.",
+    run: async ctx => {
+      const value = new Intl.DateTimeFormat("en-NG", {
+        timeZone: "Africa/Lagos",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+      }).format(new Date());
+      await ctx.reply("🕒 Nigeria time: " + value);
+    }
+  },
+  {
+    name: "date",
+    category: "General",
+    description: "Show the current date in Nigeria.",
+    run: async ctx => {
+      const value = new Intl.DateTimeFormat("en-NG", {
+        timeZone: "Africa/Lagos",
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+        year: "numeric"
+      }).format(new Date());
+      await ctx.reply("📅 Date in Nigeria: " + value);
+    }
+  },
+  {
+    name: "version",
+    category: "General",
+    description: "Show DamzD version and connection status.",
+    run: async ctx => {
+      await ctx.reply(
+        "🤖 " + ctx.config.name + " v" + ctx.config.version +
+        "\n🟢 Status: " + (ctx.connectionOpen ? "Online" : "Connecting") +
+        "\n🔐 Mode: " + String(ctx.mode || "public").toUpperCase() +
+        "\n📦 Baileys: official WhiskeySockets npm package"
+      );
+    }
+  },
+  {
+    name: "jid",
+    aliases: ["id"],
+    category: "General",
+    description: "Show the current chat and message sender IDs.",
+    run: async ctx => {
+      await ctx.reply(
+        "💬 Chat ID: " + ctx.jid +
+        "\n👤 Sender ID: " + (ctx.senderJid || "Unavailable")
+      );
+    }
+  },
+  {
+    name: "whoami",
+    category: "General",
+    description: "Show your WhatsApp sender information.",
+    run: async ctx => {
+      await ctx.reply(
+        "👤 Name: " + (ctx.msg?.pushName || "Unknown") +
+        "\n🆔 Your ID: " + (ctx.senderJid || "Unavailable") +
+        "\n👑 Owner: " + (ctx.owner ? "Yes" : "No")
+      );
+    }
+  }
 ];
+
+export default commands;
