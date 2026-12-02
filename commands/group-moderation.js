@@ -174,8 +174,7 @@ export default [
     }
   },
   {
-    name: "botwar",
-    aliases: ["supremacy", "crown"],
+    name: "supremacy",
     category: "Group",
     description: "Bot-superiority mode: every media command gets an instant 👑 claim, and if a rival bot answers with media afterwards, DamzD taunts it. Honest limits: a rival bot runs on its owner's server and cannot be silenced remotely — but the crown lands first, every time.",
     run: async ctx => {
@@ -186,7 +185,7 @@ export default [
         const on = await botWarEnabled(ctx.jid);
         return ctx.reply(
           "👑 Bot-superiority is *" + (on ? "ON" : "OFF") + "* for this group.\n" +
-          "Flip it: *" + p + "botwar on* / *" + p + "botwar off*\n\n" +
+          "Flip it: *" + p + "supremacy on* / *" + p + "supremacy off*\n\n" +
           "_Honest limits: I cannot switch a rival bot off — it runs on its owner's server. " +
           "What I do is land the 👑 on every command before they answer, and clap back the moment they drop media in my shadow._"
         );

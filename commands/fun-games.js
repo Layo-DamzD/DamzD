@@ -123,14 +123,12 @@ export default [
   },
   {
     name: "coinflip",
-    aliases: ["flip"],
     category: "Games",
     description: "Flip a virtual coin.",
     run: async ctx => ctx.reply("🪙 " + (randomInt(2) === 0 ? "Heads" : "Tails"))
   },
   {
     name: "dice",
-    aliases: ["roll"],
     category: "Games",
     description: "Roll a six-sided die.",
     run: async ctx => ctx.reply("🎲 You rolled: *" + (randomInt(6) + 1) + "*")

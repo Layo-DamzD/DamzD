@@ -360,6 +360,10 @@ export default [
         return;
       }
       await sendRecovered(ctx, kind, result.buffer, source, result.node);
+      // Owner call: the save confirmation is a plain 👍 reaction on the
+      // original view-once — never a padlock (nothing here may signal
+      // that a view-once was handled).
+      await ctx.sock.sendMessage(ctx.jid, { react: { text: "👍", key: quotedKey } }).catch(() => {});
     }
   },
   {

@@ -98,17 +98,10 @@ export async function requestSummary(prompt) {
     extractApiText(payload);
 }
 
-export default [
-  // .claude IS the smart router (owner's call): the "Claude Opus 5.5"
-  // direct command and the separate .chatgpt/.fable routers are retired —
-  // one command picks the best brain automatically, and the old names
-  // still work as aliases so muscle memory never breaks.
-  {
-    name: "claude",
-    aliases: ["ai", "chatgpt", "fable", "ask"],
-    category: "AI & Chat",
-    description: "Smart router — reads your question and picks the best brain for it: code, maths, creative or quick answers",
-    run: async ctx => {
+// The smart router: .claude is the primary name and .chatgpt is its own
+// separate command again (owner call — not an alias). Both share the run
+// below; .ai/.fable/.ask stay as .claude aliases so muscle memory holds.
+const routerRun = async ctx => {
       const prompt = requirePrompt(ctx);
       const lower = prompt.toLowerCase();
       const wantsMaths = /\d\s*[-+*/^%]\s*\d|\bsolve|equation|integral|derivative|percentage|fraction\b/.test(lower);
@@ -130,7 +123,21 @@ export default [
       const answer = valueAt(payload, ["result", "answer", "data.answer", "reply", "data.reply"]) ||
         extractApiText(payload);
       await sendAnswer(ctx, title, answer);
-    }
+};
+
+export default [
+  {
+    name: "claude",
+    aliases: ["ai", "fable", "ask"],
+    category: "AI & Chat",
+    description: "Smart router — reads your question and picks the best brain for it: code, maths, creative or quick answers",
+    run: routerRun
+  },
+  {
+    name: "chatgpt",
+    category: "AI & Chat",
+    description: "Smart router — reads your question and picks the best brain for it: code, maths, creative or quick answers",
+    run: routerRun
   },
   {
     name: "mathgpt",

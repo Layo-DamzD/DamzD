@@ -40,15 +40,6 @@ const commands = [
     }
   },
   {
-    name: "recording",
-    category: "Status",
-    description: "Show a recording indicator here briefly.",
-    run: async ctx => {
-      await sendOnePresence(ctx, "recording");
-      await ctx.reply("🎙️ Recording indicator sent to this chat.");
-    }
-  },
-  {
     name: "autotype",
     category: "Status",
     description: "Show typing whenever this chat sends a message.",
@@ -114,13 +105,12 @@ const commands = [
     }
   },
   {
-    name: "status",
-    aliases: ["poststatus"],
+    name: "poststatus",
     category: "Status",
     description: "Post a text status.",
     run: async ctx => {
       const text = String(ctx.args || "").trim();
-      if (!text) throw new Error("Usage: " + ctx.config.prefix + "status your status text");
+      if (!text) throw new Error("Usage: " + ctx.config.prefix + "poststatus your status text");
       if (text.length > 700) throw new Error("Keep the status under 700 characters.");
       await ctx.sock.sendMessage("status@broadcast", { text });
       await ctx.reply("✅ Status posted:\n\n" + text);

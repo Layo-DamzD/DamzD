@@ -269,7 +269,6 @@ const commands = [
   },
   {
     name: "banchecker",
-    aliases: ["wacheck"],
     category: "Privacy",
     description: "Check if a number is on WhatsApp.",
     run: async ctx => {
@@ -286,8 +285,7 @@ const commands = [
     }
   },
   {
-    name: "pollres",
-    aliases: ["pollresult"],
+    name: "pollresult",
     category: "Privacy",
     description: "Show what I can see about a replied-to poll.",
     run: async ctx => {
@@ -317,7 +315,6 @@ const commands = [
   },
   {
     name: "antiedit",
-    aliases: ["editalert"],
     category: "Privacy",
     description: "Alert me when a message is edited.",
     run: async ctx => {

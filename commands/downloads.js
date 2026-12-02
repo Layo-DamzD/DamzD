@@ -200,7 +200,7 @@ export default [
   },
   {
     name: "yt",
-    aliases: ["ytmp4", "ytdl"],
+    aliases: ["ytmp4"],
     category: "Downloads",
     description: "Download a YouTube video.",
     run: async ctx => runAio(ctx, requirePlatformUrl(ctx, "YouTube", PLATFORM_HOSTS.ytmp4), "YOUTUBE")
@@ -244,7 +244,6 @@ export default [
   },
   {
     name: "song",
-    aliases: ["play2"],
     category: "Downloads",
     description: "Send any song as full audio — Audius, Audiomack, SoundCloud and JioSaavn serve the real track; honest link otherwise.",
     run: async ctx => {

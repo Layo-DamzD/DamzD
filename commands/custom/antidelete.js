@@ -53,17 +53,16 @@ function statusText(prefix, enabled, target) {
     "• Status here: " + (enabled ? "ON ✅" : "OFF 🔕") + "\n" +
     "• Delivery: " + targetLabel(target) + "\n\n" +
     "*Usage*\n" +
-    "• " + prefix + "antidelete on/off — toggle in this chat\n" +
-    "• " + prefix + "antidelete dm — send alerts to your DM\n" +
-    "• " + prefix + "antidelete group — send alerts to the original chat\n" +
-    "• " + prefix + "antidelete both — send to both\n" +
-    "• " + prefix + "antidelete on dm — enable here and set DM delivery\n\n" +
+    "• " + prefix + "antidel on/off — toggle in this chat\n" +
+    "• " + prefix + "antidel dm — send alerts to your DM\n" +
+    "• " + prefix + "antidel group — send alerts to the original chat\n" +
+    "• " + prefix + "antidel both — send to both\n" +
+    "• " + prefix + "antidel on dm — enable here and set DM delivery\n\n" +
     "_Settings are saved. Message content is kept in a short-lived memory cache only._";
 }
 
 export default {
   name: "antidel",
-  aliases: ["antidelete"],
   category: "Privacy",
   description: "Alert me when someone deletes a message.",
   run: async ctx => {

@@ -122,8 +122,7 @@ async function updateParticipants(ctx, action) {
 
 export default [
   {
-    name: "revoke",
-    aliases: ["resetlink"],
+    name: "resetlink",
     category: "Group",
     description: "Reset the group's invite link (group-admin only).",
     run: async ctx => {
@@ -134,7 +133,6 @@ export default [
   },
   {
     name: "kick",
-    aliases: ["remove"],
     category: "Group",
     description: "Remove mentioned or replied-to members (group-admin only).",
     run: async ctx => updateParticipants(ctx, "remove")

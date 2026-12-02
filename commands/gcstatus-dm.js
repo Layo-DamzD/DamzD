@@ -45,21 +45,20 @@ async function replyWithGroups(ctx, groups, requestedPage = 1) {
     "Joined groups: " + groups.length + "\n" +
     "Page " + page + "/" + pageCount + "\n\n" +
     lines.join("\n\n") +
-    "\n\nPost text: " + ctx.config.prefix + "gcstatusdm <number> <text>" +
-    "\nPost replied media: reply to media with " + ctx.config.prefix + "gcstatusdm <number> [caption]" +
-    "\nNext page: " + ctx.config.prefix + "gcstatusdm list " + Math.min(page + 1, pageCount) +
+    "\n\nPost text: " + ctx.config.prefix + "dmgcstatus <number> <text>" +
+    "\nPost replied media: reply to media with " + ctx.config.prefix + "dmgcstatus <number> [caption]" +
+    "\nNext page: " + ctx.config.prefix + "dmgcstatus list " + Math.min(page + 1, pageCount) +
     "\n\nUse a group number or the group JID shown above."
   );
 }
 
 export default {
-  name: "gcstatusdm",
-  aliases: ["dmgcstatus"],
+  name: "dmgcstatus",
   category: "Status",
   description: "Post a group status from a private chat with DamzD.",
   run: async ctx => {
     if (String(ctx.jid || "").endsWith("@g.us")) {
-      await ctx.reply("Use " + ctx.config.prefix + "gcstatusdm in a private chat with DamzD.");
+      await ctx.reply("Use " + ctx.config.prefix + "dmgcstatus in a private chat with DamzD.");
       return;
     }
     if (!ctx.owner) {
@@ -71,12 +70,12 @@ export default {
     if (!raw || /^(help|--help)$/i.test(raw)) {
       await ctx.reply(
         "📣 *GCSTATUS DM*\n\n" +
-        "1. List joined groups: " + ctx.config.prefix + "gcstatusdm list\n" +
-        "2. Post text: " + ctx.config.prefix + "gcstatusdm 1 Hello everyone!\n" +
-        "3. Choose a background: " + ctx.config.prefix + "gcstatusdm 1 --color blue Hello!\n" +
-        "4. Show colors: " + ctx.config.prefix + "gcstatusdm colors\n" +
+        "1. List joined groups: " + ctx.config.prefix + "dmgcstatus list\n" +
+        "2. Post text: " + ctx.config.prefix + "dmgcstatus 1 Hello everyone!\n" +
+        "3. Choose a background: " + ctx.config.prefix + "dmgcstatus 1 --color blue Hello!\n" +
+        "4. Show colors: " + ctx.config.prefix + "dmgcstatus colors\n" +
         "5. Post replied media: reply to regular image/video/audio/sticker with " +
-        ctx.config.prefix + "gcstatusdm 1 [caption]\n\n" +
+        ctx.config.prefix + "dmgcstatus 1 [caption]\n\n" +
         "Text statuses use a different random background by default. View-once media is not reposted."
       );
       return;
@@ -109,7 +108,7 @@ export default {
     if (/^\d+$/.test(selector)) {
       const index = Number(selector) - 1;
       if (index < 0 || index >= groups.length) {
-        await ctx.reply("That group number is not in the list. Run " + ctx.config.prefix + "gcstatusdm list.");
+        await ctx.reply("That group number is not in the list. Run " + ctx.config.prefix + "dmgcstatus list.");
         return;
       }
       target = groups[index];
@@ -117,19 +116,19 @@ export default {
       target = groups.find(group => group.id === selector);
       if (!target) {
         await ctx.reply("That group JID is not in this account's joined groups. Run " +
-          ctx.config.prefix + "gcstatusdm list.");
+          ctx.config.prefix + "dmgcstatus list.");
         return;
       }
     } else {
       await ctx.reply("Invalid group selector. Run " + ctx.config.prefix +
-        "gcstatusdm list, then use a group number or JID.");
+        "dmgcstatus list, then use a group number or JID.");
       return;
     }
 
     const parsed = parseGroupStatusColor(rest);
     if (parsed.error) {
       await ctx.reply("⚠️ " + parsed.error + "\nRun " +
-        ctx.config.prefix + "gcstatusdm colors to see the palette.");
+        ctx.config.prefix + "dmgcstatus colors to see the palette.");
       return;
     }
 

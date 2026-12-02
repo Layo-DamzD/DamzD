@@ -134,25 +134,6 @@ const commands = [
     }
   },
   {
-    name: "voices",
-    category: "AI Media",
-    description: "List the AI voices .tts can speak with.",
-    run: async ctx => {
-      await ctx.reply(withPoweredFooter(unicodeBox("🎙️ TTS VOICES", [
-        ".tts3 <text> | <voice> | <language>",
-        "  Voices: woman1 woman2 man1 man2 girl1 girl2 boy1 boy2",
-        "  Languages: English, French, Italian, Spanish, German, …",
-        "",
-        ".tts2 <text> — preset voice (option: NORMAL, FAST)",
-        ".tts4 <text> — deep voice (option: NORMAL MALE)",
-        ".tts5 <text> — multi-voice presets",
-        ".tts <text> — the default voice",
-        "",
-        "Example: .tts3 good morning | woman2 | English"
-      ].join("\n"), { footer: false }), 2000));
-    }
-  },
-  {
     name: "vn2text",
     category: "AI Media",
     description: "Transcribe a voice note (reply to it).",

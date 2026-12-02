@@ -15,9 +15,9 @@ test("group status commands register independently and keep their aliases", asyn
   const { lookup } = await loadCommands();
   assert.ok(lookup.get("gcstatus"));
   assert.equal(lookup.get("groupstatus"), lookup.get("gcstatus"));
-  assert.ok(lookup.get("gcstatusdm"));
-  assert.equal(lookup.get("dmgcstatus"), lookup.get("gcstatusdm"));
-  assert.notEqual(lookup.get("gcstatus"), lookup.get("gcstatusdm"));
+  assert.ok(lookup.get("dmgcstatus")); // v2.5.0: gcstatusdm renamed to dmgcstatus, alias dropped
+  assert.notEqual(lookup.get("gcstatus"), lookup.get("dmgcstatus"));
+  assert.equal(lookup.has("gcstatusdm"), false);
 });
 
 test("group status color parser supports names, custom HEX and random selection", () => {

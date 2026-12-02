@@ -76,17 +76,6 @@ const commands = [
     }
   },
   {
-    name: "echo",
-    category: "Fun",
-    description: "Repeat your text back.",
-    run: async ctx => {
-      const text = String(ctx.args || "").trim();
-      if (!text) throw new Error("Give me something to echo: " + ctx.config.prefix + "echo DamzD is live");
-      if (text.length > 2000) throw new Error("Keep it under 2000 characters.");
-      await ctx.reply(text);
-    }
-  },
-  {
     name: "quoted",
     category: "Fun",
     description: "Repeat the text of a replied-to message.",

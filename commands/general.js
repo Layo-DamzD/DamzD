@@ -193,7 +193,6 @@ async function sendMenuWithImage(ctx, text) {
 const commands = [
   {
     name: "menu",
-    aliases: ["sections"],
     category: "General",
     description: "show my sections at a glance",
     run: async ctx => {
@@ -210,7 +209,6 @@ const commands = [
   },
   {
     name: "help",
-    aliases: ["commands", "allcommands", "cmds"],
     category: "General",
     description: "the full list of every command and what it does",
     run: async ctx => {

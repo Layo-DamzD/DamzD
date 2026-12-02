@@ -7,7 +7,6 @@ import { isHumanModeEnabled, setHumanMode } from "../../src/damzd/human.js";
 export default [
   {
     name: "human",
-    aliases: ["humanmode"],
     category: "Owner",
     description: "human mode on/off — the bot answers plain DMs like a real person",
     run: async ctx => {

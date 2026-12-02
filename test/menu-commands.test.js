@@ -7,32 +7,33 @@ import { loadCommands } from "../handlers/command-loader.js";
 import { applyMenuPlan } from "../src/damzd/menu-plan.js";
 import { botImagePayload } from "../src/bot-image.js";
 
-// v2.4.2+ — the merged build: .claude is now THE smart router (the separate
-// .chatgpt/.fable commands and "Claude Opus 5.5" wording retired — old names
-// answer as aliases), .vv/.vv2 test extractors retired for good (.ggs +
-// 🔓 + .vvinfo cover them), and the new owner access-mode trio (.mode/
-// .public/.private) plus the group .botwar superiority mode joined.
-// Anime is still gone (v2.2.0); recording (one-shot) stays alongside
-// autorec/autotype; .menu/.help deliver the original v1.4.44 boxed megamenu.
+// v2.5.0 — owner consolidation round: .chatgpt is its own command again
+// (not a .claude alias; .ai/.fable/.ask stay), the access-mode trio became
+// one .accessmode command (.public/.private gone), .botwar became
+// .supremacy, and the one-name-per-command pass: .poststatus, .dmgcstatus,
+// .pollresult, .resetlink; aliases flip/roll/sections/commands/allcommands/
+// cmds/humanmode/setname/remove/antidelete/editalert/wacheck/play2/ytdl and
+// the voices/echo/recording commands are gone. .vv/.vv2 stay retired
+// (.ggs + 🔓 + .vvinfo cover them); anime is still gone (v2.2.0).
 
 test("every command is registered without collisions and the pruned set is exact", async () => {
   const { commands, lookup } = await loadCommands(path.resolve("commands"));
   const count = category => commands.filter(command => command.category === category).length;
 
-  assert.equal(commands.length, 184);
-  assert.equal(count("AI & Chat"), 8); // − chatgpt/fable standalone (aliases of claude now)
-  assert.equal(count("AI Media"), 8);
+  assert.equal(commands.length, 180);
+  assert.equal(count("AI & Chat"), 9); // claude + chatgpt standalone (owner call), − nothing
+  assert.equal(count("AI Media"), 7); // − voices
   assert.equal(count("General"), 15);
-  assert.equal(count("Owner"), 6); // runtime + prefix + human + the mode/public/private trio
+  assert.equal(count("Owner"), 4); // runtime + prefix + human + accessmode (the trio collapsed)
   assert.equal(count("Canvas"), 2);
   assert.equal(count("Channel"), 8);
-  assert.equal(count("Fun"), 20);
+  assert.equal(count("Fun"), 19); // − echo
   assert.equal(count("Games"), 12);
-  assert.equal(count("Group"), 30); // + botwar
+  assert.equal(count("Group"), 30); // supremacy (was botwar)
   assert.equal(count("Privacy"), 20);
   assert.equal(count("Media & Tools"), 3); // − vv/vv2 (ggs + vvinfo + lyrics remain)
   assert.equal(count("Downloads"), 10);
-  assert.equal(count("Status"), 18);
+  assert.equal(count("Status"), 17); // − recording (one-shot); autorec stays
   assert.equal(count("News"), 15);
   assert.equal(count("Chat & Privacy"), 1);
   assert.equal(count("Tools"), 8);
@@ -42,16 +43,18 @@ test("every command is registered without collisions and the pruned set is exact
 
   // The kept set answers.
   for (const name of [
-    "menu", "sections", "help", "commands", "cmds", "ping", "alive", "owner", "support", "time", "date", "version", "jid", "whoami",
+    "menu", "help", "ping", "alive", "owner", "support", "time", "date", "version", "jid", "whoami",
     "ai", "claude", "fable", "chatgpt", "ask", "mathgpt", "deepseek", "translate", "summarize", "aidetect",
-    "flux", "pollination", "ttsm", "ttsf", "sora", "voices", "vn2text", "ssweb",
-    "typing", "recording", "autotype", "autorec", "online", "pres", "ggs", "gg", "vvinfo",
-    "ggs", "vvinfo", "sticker", "save", "tiktokstalk", "bible", "couplepp", "pp", "shortenurl",
-    "song", "play2", "ytsearch", "yt", "video", "aio", "fb", "twitter", "instagram", "insta", "tiktok", "tiktok2",
-    "welcome", "goodbye", "groupinfo", "admins", "tagall", "link", "groupname", "groupdesc", "open", "revoke", "kick", "promote", "demote", "antilink", "warn", "warnlist", "tldr", "lore", "roast", "del", "botwar", "supremacy", "crown",
+    "flux", "pollination", "ttsm", "ttsf", "sora", "vn2text", "ssweb",
+    "typing", "autotype", "autorec", "online", "pres", "ggs", "gg", "vvinfo",
+    "sticker", "save", "tiktokstalk", "bible", "couplepp", "pp", "shortenurl",
+    "song", "ytsearch", "yt", "ytmp4", "video", "aio", "fb", "twitter", "instagram", "insta", "tiktok", "tiktok2",
+    "welcome", "goodbye", "groupinfo", "admins", "tagall", "link", "groupname", "groupdesc", "open", "resetlink", "kick", "promote", "demote", "antilink", "warn", "warnlist", "tldr", "lore", "roast", "del", "supremacy",
     "calc", "poll", "coinflip", "dice", "8ball", "choose", "trivia", "riddle", "activity", "rate", "love", "wcg", "pokemon",
-    "joke", "dadjoke", "progjoke", "fact2", "catfact", "dog", "cat", "fox", "advice", "quote", "quote2", "quoted", "randomjoke", "echo", "react", "meme", "numfact", "history", "wiki",
-    "privacy", "statusdraft", "statusideas", "runtime", "prefix", "canvasquote", "lyrics", "mode", "accessmode", "public", "private",
+    "joke", "dadjoke", "progjoke", "fact2", "catfact", "dog", "cat", "fox", "advice", "quote", "quote2", "quoted", "randomjoke", "react", "meme", "numfact", "history", "wiki",
+    "privacy", "statusdraft", "statusideas", "runtime", "prefix", "canvasquote", "lyrics", "accessmode",
+    "poststatus", "statusmention", "gcstatus", "groupstatus", "dmgcstatus", "autostatus", "autoview", "statusreact", "pollresult",
+    "antidel", "antiedit", "banchecker",
     "cfollow", "cunfollow", "channels", "cstatus", "cpost", "creact", "cvote", "msessions"
   ]) {
     assert.ok(lookup.has(name), "missing command or alias " + name);
@@ -67,7 +70,13 @@ test("every command is registered without collisions and the pruned set is exact
     "topmanga", "trailer", "wag", "waifu2", "wave", "whatanime", "wink", "yawn", "yeet",
     "chuck", "nasa", "close", "gpt", "deepseek2", "removebg", "qwen",
     "tts", "tts2", "tts3", "tts4", "tts5",
-    "vv", "vv2", "fable5"
+    "vv", "vv2", "fable5",
+    "voices", "echo", "recording", "public", "private",
+    "sections", "commands", "allcommands", "cmds", "humanmode",
+    "mode", "botwar", "crown", "revoke",
+    "setname", "remove", "wacheck", "editalert", "antidelete",
+    "flip", "roll", "play2", "ytdl", "pollres",
+    "status", "gcstatusdm"
   ]) {
     assert.equal(lookup.has(name), false, "removed command still registered: " + name);
   }
