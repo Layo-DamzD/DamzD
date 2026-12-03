@@ -20,11 +20,11 @@ test("every command is registered without collisions and the pruned set is exact
   const { commands, lookup } = await loadCommands(path.resolve("commands"));
   const count = category => commands.filter(command => command.category === category).length;
 
-  assert.equal(commands.length, 180);
+  assert.equal(commands.length, 183); // + sessions admin trio (sessions/ban/unban)
   assert.equal(count("AI & Chat"), 9); // claude + chatgpt standalone (owner call), − nothing
   assert.equal(count("AI Media"), 7); // − voices
   assert.equal(count("General"), 15);
-  assert.equal(count("Owner"), 4); // runtime + prefix + human + accessmode (the trio collapsed)
+  assert.equal(count("Owner"), 7); // runtime + prefix + human + accessmode, + the sessions trio
   assert.equal(count("Canvas"), 2);
   assert.equal(count("Channel"), 8);
   assert.equal(count("Fun"), 19); // − echo

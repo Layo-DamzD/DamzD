@@ -529,7 +529,7 @@ import QRCode from "qrcode";
 // plain JSON liveness probe for uptime pingers. Pairing goes through the
 // runtime's requestPairingCode; the latest QR is captured from the runtime's
 // "qr" event for the scan-to-link fallback.
-export function startDashboardServer({ runtime, config, commandCount, sessionDirectory, port }) {
+export function startDashboardServer({ runtime, config, commandCount, sessionDirectory, sessionManager, port }) {
   const bootedAt = new Date().toISOString();
   let pairingCode = null;
   let pairingNumber = null;
@@ -595,7 +595,13 @@ export function startDashboardServer({ runtime, config, commandCount, sessionDir
         qrAgeSeconds: qrAt ? Math.floor((Date.now() - qrAt) / 1000) : null,
         commands: commandCount,
         accessMode: String(config.defaultMode || "public").toUpperCase(),
-        aiBrain: Boolean(process.env.GROQ_API_KEY)
+        aiBrain: Boolean(process.env.GROQ_API_KEY),
+        sessions: sessionManager && sessionManager.isSessionManagerActive()
+          ? sessionManager.sessionStatuses()
+          : null,
+        sessionsMax: sessionManager && sessionManager.isSessionManagerActive()
+          ? sessionManager.sessionSlots()
+          : 0
       };
     },
 
@@ -686,8 +692,20 @@ export function startDashboardServer({ runtime, config, commandCount, sessionDir
       return;
     }
     if (url === "/sessions/connect" && request.method === "POST") {
-      response.writeHead(400, { "content-type": "application/json", "cache-control": "no-store" });
-      response.end(JSON.stringify({ ok: false, error: "this build runs one WhatsApp — the main pairing box above is the way" }));
+      // Multi-number pairing: each accepted number becomes its own private
+      // DamzD runtime on this server, paired with its own code right here.
+      let body = "";
+      for await (const chunk of request) {
+        body += chunk;
+        if (body.length > 2000) { request.destroy(); return; }
+      }
+      let number = "";
+      try { number = String(JSON.parse(body).number || ""); } catch { number = ""; }
+      const result = sessionManager
+        ? await sessionManager.connectSession(number)
+        : { ok: false, error: "the session manager is not running on this build" };
+      response.writeHead(result.ok ? 200 : 400, { "content-type": "application/json", "cache-control": "no-store" });
+      response.end(JSON.stringify(result));
       return;
     }
     if (url === "/pairing/request" && request.method === "POST") {

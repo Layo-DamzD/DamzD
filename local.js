@@ -14,6 +14,7 @@ import { initActivityStore } from "./src/damzd/activity.js";
 import { applyMenuPlan } from "./src/damzd/menu-plan.js";
 import { botImagePayload } from "./src/bot-image.js";
 import { startDashboardServer } from "./src/dashboard.js";
+import { initSessionManager } from "./src/session-manager.js";
 
 // The DamzD connect note: picture first, then the status card, into the
 // owner's own chat on every real connect — throttled to one a minute so a
@@ -111,6 +112,7 @@ export async function runLocalTerminal(options = {}) {
   ));
   initViewOnceStore(dataDirectory);
   initActivityStore(dataDirectory);
+  initSessionManager({ dataDirectory, baseConfig: config, theme, commands, lookup });
 
   const runtime = createWhatsAppRuntime({
     config,
@@ -121,13 +123,15 @@ export async function runLocalTerminal(options = {}) {
   });
 
   // The pairing dashboard — the same website as the old deploy. Serves "/",
-  // "/status" and "/health"; Render's health check hits /health.
+  // "/status" and "/health"; Render's health check hits /health. Extra
+  // WhatsApps pair through the session manager (slots via DAMZD_SESSION_SLOTS).
   const dashboardPort = Number(process.env.PORT || 3000);
   startDashboardServer({
     runtime,
     config,
     commandCount: commands.filter(command => !command.hidden).length,
     sessionDirectory,
+    sessionManager,
     port: dashboardPort
   });
 
