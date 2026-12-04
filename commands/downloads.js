@@ -7,6 +7,7 @@ import {
 } from "../lib/api-client.js";
 import { searchYouTubeAudio, youtubeSearch } from "../lib/youtube-play.js";
 import { spotifyFullTrack } from "../src/damzd/spotify-bridge.js";
+import { reactProgress } from "../lib/reaction-feedback.js";
 
 const AIO_API = "https://apis.nabeestech.com/api/v1/download/aio";
 const AIO_KEY = String(process.env.NABEES_API_KEY || "").trim();
@@ -271,6 +272,10 @@ export default [
     run: async ctx => {
       const query = String(ctx.args || "").trim();
       if (!query) throw new Error("Usage: " + ctx.config.prefix + "song song title or artist");
+      // Batman-md's song lifecycle, on the command message: 🔍 searching →
+      // ⏳ working → 📥 delivering → ✅ (the runtime's feedback closes it);
+      // every failure lands ❌ in the same chat.
+      await reactProgress(ctx, "🔍");
       const result = await searchYouTubeAudio(query);
       // "Song found" speaks FIRST — the audio lands right behind it. No
       // pre-message, no download box, no codec story (owner rule).
@@ -278,6 +283,7 @@ export default [
       if (result.audioBuffer?.length) {
         const cleanTitle = String(result.title || query).replace(/[\r\n*_`~]/g, " ").trim().slice(0, 150);
         await ctx.reply(found);
+        await reactProgress(ctx, "📥");
         await ctx.send({
           audio: result.audioBuffer,
           mimetype: result.mimetype || "audio/mp4",
@@ -291,16 +297,21 @@ export default [
         // → official track → conversion. Sped-up/remix traps are scored down
         // and the delivered title is guarded against the query, with the
         // next-best candidate tried on refusal.
+        await reactProgress(ctx, "⏳");
         try {
           const spotify = await spotifyFullTrack(query);
           await ctx.reply(songFoundLine(spotify, query));
+          await reactProgress(ctx, "📥");
           await ctx.send({ audio: { url: spotify.url }, mimetype: "audio/mpeg", ptt: false });
           return;
         } catch { /* fall through to the honest link box */ }
+        // nothing downloadable anywhere — ❌ and the honest link handoff
+        await reactProgress(ctx, "❌");
         await ctx.reply(found + "\n🔗 " + result.youtubeUrl);
         return;
       }
       await ctx.reply(found);
+      await reactProgress(ctx, "📥");
       // Audiomack/Saavn serve .m4a (audio/mp4); Audius/SoundCloud serve mp3.
       const isMp4 = /audio\/mp4/.test(result.mimetype || "") || /\.m4a(\?|$)/.test(result.audioUrl || "");
       await sendDownloadedMedia(ctx, result.audioUrl, result.title, {

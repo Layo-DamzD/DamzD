@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { feedbackAllowed, failureFeedbackTarget, reactResult } from "../lib/reaction-feedback.js";
+import { feedbackAllowed, reactResult, reactProgress } from "../lib/reaction-feedback.js";
 import {
   shouldAutoExtract,
   autoExtractChatLabel,
@@ -40,16 +40,7 @@ test("feedback gates: .ggs never takes the branded reaction, the switch can turn
   assert.equal(feedbackAllowed({}, ""), true);
 });
 
-test("failure reactions only speak in the owner's own DM", () => {
-  const config = { ownerNumber: "2347087299884" };
-  const ownerJid = "2347087299884@s.whatsapp.net";
-  assert.equal(failureFeedbackTarget(ownerJid, config), ownerJid);
-  assert.equal(failureFeedbackTarget("120363020@g.us", config), "", "groups never see failures");
-  assert.equal(failureFeedbackTarget("2348012345678@s.whatsapp.net", config), "", "other DMs never see failures");
-  assert.equal(failureFeedbackTarget(ownerJid, {}), "", "no owner number, no failure reaction");
-});
-
-test("reactResult reacts ✅ on the command and ❌ only in the owner's DM", async () => {
+test("reactResult reacts ✅ on the command and ❌ in the same chat (Batman-style)", async () => {
   const sends = [];
   const sock = { sendMessage: async (jid, content, options) => { sends.push({ jid, content, options }); } };
   const msg = { key: { id: "cmd1", remoteJid: "2348012345678@s.whatsapp.net" }, message: { conversation: ".menu" } };
@@ -62,17 +53,12 @@ test("reactResult reacts ✅ on the command and ❌ only in the owner's DM", asy
   assert.equal(sends[0].options, undefined, "reactions need no quoting");
 
   await reactResult({
-    sock, jid: "2348012345678@s.whatsapp.net", msg,
+    sock, jid: "120363020@g.us", msg,
     config: { ownerNumber: "2347000000000" }, commandName: "menu"
   }, false);
-  assert.equal(sends.length, 1, "failure outside the owner DM is silent");
-
-  await reactResult({
-    sock, jid: "2347000000000@s.whatsapp.net", msg,
-    config: { ownerNumber: "2347000000000" }, commandName: "menu"
-  }, false);
-  assert.equal(sends.length, 2, "failure in the owner DM → ❌");
+  assert.equal(sends.length, 2, "failure reacts ❌ in the SAME chat, groups included (Batman-md song.js/spam.js)");
   assert.equal(sends[1].content.react.text, "❌");
+  assert.equal(sends[1].jid, "120363020@g.us");
   assert.equal(sends[1].content.react.key.id, "cmd1");
 
   await reactResult({ sock, jid: msg.key.remoteJid, msg, config: {}, commandName: "ggs" }, true);
@@ -80,6 +66,27 @@ test("reactResult reacts ✅ on the command and ❌ only in the owner's DM", asy
 
   await reactResult({ sock, jid: msg.key.remoteJid, config: {}, commandName: "menu" }, true);
   assert.equal(sends.length, 2, "no quoted message object → no-op");
+});
+
+test("reactProgress rides the Batman song lifecycle and honours the same gates", async () => {
+  const sends = [];
+  const sock = { sendMessage: async (jid, content) => { sends.push({ jid, content }); } };
+  const ctx = {
+    sock, jid: "120363020@g.us", config: {}, commandName: "song",
+    msg: { key: { id: "song1", remoteJid: "120363020@g.us" } }
+  };
+  for (const emoji of ["🔍", "⏳", "📥"]) {
+    await reactProgress(ctx, emoji);
+  }
+  assert.equal(sends.length, 3, "search → work → deliver, three reactions");
+  assert.deepEqual(sends.map(s => s.content.react.text), ["🔍", "⏳", "📥"]);
+  assert.equal(sends[2].content.react.key.id, "song1", "each reaction lands on the command message");
+
+  await reactProgress({ ...ctx, config: { reactionFeedback: false } }, "🔍");
+  await reactProgress({ ...ctx, commandName: "ggs" }, "🔍");
+  await reactProgress({ ...ctx, msg: undefined }, "🔍");
+  await reactProgress(ctx, "");
+  assert.equal(sends.length, 3, "switch off, .ggs, missing message and empty emoji are all no-ops");
 });
 
 test("auto-extract gates: the switch, the owner's own sends, malformed keys", () => {
