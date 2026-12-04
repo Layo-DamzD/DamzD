@@ -112,7 +112,7 @@ export async function runLocalTerminal(options = {}) {
   ));
   initViewOnceStore(dataDirectory);
   initActivityStore(dataDirectory);
-  initSessionManager({ dataDirectory, baseConfig: config, theme, commands, lookup });
+  const sessionManager = initSessionManager({ dataDirectory, baseConfig: config, theme, commands, lookup });
 
   const runtime = createWhatsAppRuntime({
     config,

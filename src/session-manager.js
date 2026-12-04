@@ -67,7 +67,17 @@ export function initSessionManager({ dataDirectory, baseConfig, theme, commands,
   loadRegistry();
   manager.registry.forEach(entry => { entry.banned = Boolean(entry.banned); });
   manager.initialized = true;
-  return manager;
+  // The dashboard talks to this handle: state stays module-private and the
+  // API object carries the methods. The chat commands import the standalone
+  // exports — same state underneath, both views stay in sync.
+  return {
+    isSessionManagerActive: () => manager.initialized,
+    sessionSlots: () => manager.slots,
+    sessionStatuses,
+    connectSession,
+    banSession,
+    unbanSession
+  };
 }
 
 export function isSessionManagerActive() {
