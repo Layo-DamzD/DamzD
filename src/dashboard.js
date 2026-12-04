@@ -11,18 +11,36 @@ const dashboardHtml = `<!doctype html>
   html, body { height: 100%; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: radial-gradient(1200px 800px at 50% -10%, #10331f 0%, #0b141a 55%) fixed, #0b141a;
+    background: #0b141a;
     color: #e9edef;
     display: flex; flex-direction: column; align-items: center;
-    padding: 28px 16px 20px;
+    padding: 24px 14px 18px; position: relative; overflow-x: hidden;
   }
-  .wrap { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 14px; }
-  header { display: flex; align-items: center; gap: 12px; padding: 4px 2px; }
+  /* two slow drifting glows — the page breathes instead of sitting flat */
+  body::before, body::after {
+    content: ""; position: fixed; z-index: -1; border-radius: 50%;
+    filter: blur(95px); opacity: .42; pointer-events: none;
+  }
+  body::before {
+    width: 420px; height: 420px; left: -130px; top: -130px; background: #128c7e;
+    animation: drift 17s ease-in-out infinite alternate;
+  }
+  body::after {
+    width: 380px; height: 380px; right: -110px; bottom: -110px; background: #25d366;
+    animation: drift 21s ease-in-out infinite alternate-reverse;
+  }
+  @keyframes drift {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(70px, 45px) scale(1.18); }
+  }
+  .wrap { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 2px 2px; }
   .avatar {
-    width: 46px; height: 46px; border-radius: 50%;
+    width: 46px; height: 46px; border-radius: 50%; flex: none;
     background: linear-gradient(135deg, #25d366, #128c7e);
     display: flex; align-items: center; justify-content: center;
-    font-size: 22px; font-weight: 700; color: #06231a; flex: none;
+    font-size: 22px; font-weight: 700; color: #06231a;
+    box-shadow: 0 0 18px rgba(37, 211, 102, .35);
   }
   .title { flex: 1; min-width: 0; }
   .title h1 { font-size: 19px; font-weight: 700; letter-spacing: .2px; }
@@ -31,14 +49,14 @@ const dashboardHtml = `<!doctype html>
     flex: none; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
     background: #202c33; color: #8696a0; white-space: nowrap;
   }
-  .pill.ok    { background: rgba(37,211,102,.14); color: #25d366; box-shadow: 0 0 14px rgba(37,211,102,.25); }
-  .pill.warn  { background: rgba(245,166,35,.14); color: #f5a623; }
-  .pill.err   { background: rgba(239,83,80,.14);  color: #ef5350; }
+  .pill.ok    { background: rgba(37,211,102,.16); color: #25d366; box-shadow: 0 0 16px rgba(37,211,102,.3); }
+  .pill.warn  { background: rgba(245,166,35,.16); color: #f5a623; }
+  .pill.err   { background: rgba(239,83,80,.16);  color: #ef5350; }
   .deploy {
     display: flex; align-items: center; gap: 8px; align-self: center;
     font-size: 12px; font-weight: 600; color: #8696a0; white-space: nowrap;
     background: rgba(32,44,51,.55); border: 1px solid #223038;
-    border-radius: 999px; padding: 7px 14px; max-width: 100%; overflow: hidden;
+    border-radius: 999px; padding: 6px 14px; max-width: 100%; overflow: hidden;
   }
   .deploy .dot {
     width: 8px; height: 8px; border-radius: 50%; flex: none;
@@ -47,73 +65,95 @@ const dashboardHtml = `<!doctype html>
   }
   @keyframes pulse { 50% { opacity: .35; } }
   .card {
-    background: #111b21; border: 1px solid #223038; border-radius: 16px;
-    padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    background: rgba(17,27,33,.78); border: 1px solid rgba(42,57,66,.65);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-radius: 18px; padding: 18px;
+    display: flex; flex-direction: column; gap: 12px;
   }
-  .label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #8696a0; }
-  .code-row { display: flex; align-items: center; gap: 12px; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #8696a0; text-align: center; }
   .btn-row { display: flex; gap: 10px; }
   .btn-row button {
-    flex: 1; border: 0; border-radius: 10px; padding: 12px 14px;
+    flex: 1; border: 0; border-radius: 12px; padding: 12px 14px;
     font-weight: 700; font-size: 13px; cursor: pointer;
   }
   .btn-row button:active { transform: scale(.97); }
-  #copyBtn { background: #25d366; color: #06231a; }
+  #copyBtn { background: #25d366; color: #06231a; box-shadow: 0 4px 18px rgba(37,211,102,.3); }
   #newBtn { background: #202c33; color: #8696a0; border: 1px solid #2a3942; }
   #newBtn:disabled { opacity: .5; cursor: wait; }
-  .code {
-    flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 34px; font-weight: 700; letter-spacing: 7px; color: #25d366;
-    background: #0b141a; border: 1px dashed #2a3942; border-radius: 12px;
-    padding: 14px 10px 14px 17px; text-align: center; user-select: all;
+  /* the code sits inside a countdown ring — the page's one big moment */
+  .ring { position: relative; width: min(238px, 72vw); margin: 2px auto 0; }
+  .ring svg { width: 100%; display: block; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 7; }
+  .ring-bg { stroke: rgba(42,57,66,.55); }
+  .ring-fg {
+    stroke: #25d366; stroke-linecap: round;
+    stroke-dasharray: 553; stroke-dashoffset: 0;
+    transition: stroke-dashoffset 1s linear, stroke .4s;
+    filter: drop-shadow(0 0 6px rgba(37,211,102,.55));
   }
-  .expires { font-size: 12.5px; font-weight: 700; text-align: center; margin-top: -4px; }
+  .ring-fg.warn { stroke: #f5a623; filter: drop-shadow(0 0 6px rgba(245,166,35,.55)); }
+  .ring-fg.dead { stroke: #ef5350; filter: drop-shadow(0 0 6px rgba(239,83,80,.55)); }
+  .code {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: clamp(24px, 7.2vw, 32px); font-weight: 700; letter-spacing: 5px;
+    color: #25d366; text-shadow: 0 0 18px rgba(37,211,102,.5);
+    user-select: all; padding-left: 5px;
+  }
+  .expires { font-size: 12.5px; font-weight: 700; text-align: center; }
   .expires.fresh { color: #25d366; }
   .expires.stale { color: #f5a623; }
   .expires.dead { color: #ef5350; }
-  .log {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px; line-height: 1.7; color: #9db3ba;
-    background: #0b141a; border: 1px solid #223038; border-radius: 10px;
-    padding: 10px 12px; max-height: 148px; overflow: hidden;
+  .chips { display: flex; gap: 8px; }
+  .chip {
+    flex: 1; background: rgba(32,44,51,.6); border: 1px solid #2a3942;
+    border-radius: 12px; padding: 10px 4px; text-align: center;
+    font-size: 11px; color: #8696a0; line-height: 1.35;
   }
-  .log .t { color: #4a5a63; margin-right: 8px; }
-  .log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #copyBtn {
-    flex: none; border: 0; border-radius: 10px; padding: 12px 14px;
-    background: #25d366; color: #06231a; font-weight: 700; font-size: 13px; cursor: pointer;
+  .chip b { display: block; color: #25d366; font-size: 15px; margin-bottom: 3px; }
+  details {
+    border: 1px solid #223038; border-radius: 12px; background: rgba(11,20,26,.55);
+    padding: 10px 14px; font-size: 12px; color: #8696a0;
   }
-  #copyBtn:active { transform: scale(.96); }
-  #newBtn:active { transform: scale(.96); }
-  .steps { margin-left: 18px; display: flex; flex-direction: column; gap: 7px; color: #d1d7db; font-size: 14px; line-height: 1.45; }
+  details summary { cursor: pointer; color: #25d366; font-weight: 700; font-size: 12.5px; }
+  details[open] summary { margin-bottom: 8px; }
   .hint { font-size: 12px; color: #8696a0; line-height: 1.5; }
   .divider { display: flex; align-items: center; gap: 10px; color: #66787f; font-size: 10px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; }
   .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #223038; }
   .qrbox { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .qrbox img { width: 188px; height: 188px; border-radius: 12px; background: #fff; padding: 6px; }
+  .qrbox img { width: 200px; height: 200px; border-radius: 14px; background: #fff; padding: 6px; box-shadow: 0 0 24px rgba(37,211,102,.25); }
   .qrbox small { color: #8696a0; font-size: 12px; }
+  .qrbox.big img { width: min(224px, 66vw); height: min(224px, 66vw); }
   .numrow { display: flex; gap: 10px; }
   .numrow input {
-    flex: 1; min-width: 0; background: #0b141a; border: 1px solid #2a3942; border-radius: 10px;
+    flex: 1; min-width: 0; background: #0b141a; border: 1px solid #2a3942; border-radius: 12px;
     padding: 12px; color: #e9edef; font-size: 15px; letter-spacing: .5px;
   }
   .numrow input::placeholder { color: #4a5a63; }
-  .numrow input:focus { outline: none; border-color: #25d366; }
-  #reqBtn {
-    flex: none; border: 1px solid #2a3942; border-radius: 10px; padding: 12px 16px;
+  .numrow input:focus { outline: none; border-color: #25d366; box-shadow: 0 0 12px rgba(37,211,102,.2); }
+  #reqBtn, #sessBtn {
+    flex: none; border: 1px solid #2a3942; border-radius: 12px; padding: 12px 16px;
     background: #202c33; color: #25d366; font-weight: 700; font-size: 13px; cursor: pointer;
   }
-  #reqBtn:disabled { opacity: .5; cursor: wait; }
-  #reqBtn:active { transform: scale(.97); }
+  #reqBtn:disabled, #sessBtn:disabled { opacity: .5; cursor: wait; }
+  #reqBtn:active, #sessBtn:active { transform: scale(.97); }
   .modebtn {
-    border: 1px solid #2a3942; border-radius: 10px; padding: 12px 14px;
+    border: 1px solid #2a3942; border-radius: 12px; padding: 12px 14px;
     background: #202c33; color: #25d366; font-weight: 700; font-size: 13px; cursor: pointer;
   }
   .modebtn:active { transform: scale(.97); }
-  .qrbox.big img { width: 224px; height: 224px; }
+  .log {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; line-height: 1.7; color: #9db3ba;
+    background: #0b141a; border: 1px solid #223038; border-radius: 10px;
+    padding: 10px 12px; max-height: 128px; overflow: hidden;
+  }
+  .log .t { color: #4a5a63; margin-right: 8px; }
+  .log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #resetBtn {
-    border: 1px solid rgba(239,83,80,.45); border-radius: 10px; padding: 11px 14px;
-    background: rgba(239,83,80,.08); color: #ef5350; font-weight: 700; font-size: 13px; cursor: pointer;
+    border: 1px solid rgba(239,83,80,.45); border-radius: 12px; padding: 11px 14px;
+    background: rgba(239,83,80,.08); color: #ef5350; font-weight: 700; font-size: 13px; cursor: pointer; width: 100%;
   }
   #resetBtn:disabled { opacity: .5; cursor: wait; }
   #resetBtn:active { transform: scale(.97); }
@@ -126,19 +166,19 @@ const dashboardHtml = `<!doctype html>
   @keyframes spin { to { transform: rotate(360deg); } }
   .hero {
     background: rgba(37,211,102,.1); border: 1px solid rgba(37,211,102,.35);
-    border-radius: 14px; padding: 16px; text-align: center; font-size: 15px; color: #d1d7db;
+    border-radius: 14px; padding: 14px; text-align: center; font-size: 15px; color: #d1d7db;
   }
   .hero b { color: #25d366; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .stat {
-    background: #111b21; border: 1px solid #223038; border-radius: 14px;
-    padding: 14px; display: flex; flex-direction: column; gap: 4px;
+    background: rgba(11,20,26,.7); border: 1px solid #223038; border-radius: 14px;
+    padding: 13px; display: flex; flex-direction: column; gap: 4px;
   }
   .stat span { font-size: 19px; font-weight: 700; color: #e9edef; }
   .stat small { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #8696a0; }
   .sess {
-    display: flex; align-items: center; gap: 10px;
-    background: #0b141a; border: 1px solid #223038; border-radius: 12px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: rgba(11,20,26,.7); border: 1px solid #223038; border-radius: 12px;
     padding: 10px 12px; font-size: 13px;
   }
   .sess .num { font-weight: 700; color: #e9edef; }
@@ -162,7 +202,6 @@ const dashboardHtml = `<!doctype html>
     background: #202c33; color: #25d366; font-weight: 700; font-size: 12px; cursor: pointer; width: 100%;
   }
   footer { margin-top: 10px; font-size: 12px; color: #66787f; text-align: center; }
-  @media (min-width: 480px) { .code { font-size: 40px; } }
 </style>
 </head>
 <body>
@@ -183,50 +222,56 @@ const dashboardHtml = `<!doctype html>
 
   <section class="card" id="pairCard" hidden>
     <div id="codeView">
-      <p class="label">Pairing code — for +<span id="pairNumber"></span></p>
-      <div class="code-row">
-        <span class="code" id="code">--------</span>
+      <p class="label">pairing code · +<span id="pairNumber"></span></p>
+      <div class="ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-bg" cx="100" cy="100" r="88"></circle>
+          <circle id="ringFg" class="ring-fg" cx="100" cy="100" r="88"></circle>
+        </svg>
+        <div class="code" id="code">--------</div>
       </div>
       <p class="expires fresh" id="expires"></p>
       <div class="btn-row">
         <button id="copyBtn">Copy</button>
         <button id="newBtn">New code ↻</button>
       </div>
-      <ol class="steps">
-        <li>Open <b>WhatsApp</b> on the phone</li>
-        <li>Settings → <b>Linked devices</b> → Link a device</li>
-        <li>Tap <b>“Link with phone number instead”</b> and type the big code above</li>
-      </ol>
-      <p class="hint">Codes live about a minute — type the code on the phone within <b>30 seconds</b> of it appearing. <b>When the phone shows “Logging in…”, put it down and touch nothing on this page</b> — clicking here can cancel the login. If WhatsApp says “check if the code is correct”, the code died: tap <b>New code ↻</b> and type the new one. After 2–3 misses, rest 10 minutes (WhatsApp throttles rapid attempts).</p>
-      <div class="divider">prefer to scan a QR?</div>
-      <button id="qrModeBtn" class="modebtn">Switch to QR scan mode</button>
-      <p class="hint">QR mode stops the background codes that would silently kill the QR. Scanning needs a <b>second screen</b> — a laptop, a friend's phone, a cybercafé PC showing this page — because a phone cannot scan a QR on its own screen.</p>
+      <div class="chips">
+        <div class="chip"><b>1</b>WhatsApp<br>open the app</div>
+        <div class="chip"><b>2</b>Linked devices<br>inside settings</div>
+        <div class="chip"><b>3</b>Type the code<br>link by number</div>
+      </div>
+      <details>
+        <summary>code not taking? start here</summary>
+        <p class="hint">Codes live about a minute. If WhatsApp says “check if the code is correct”, it died — tap <b>New code ↻</b> and type the new one. When the phone shows “Logging in…”, put it down and touch nothing here — clicking around can cancel the login. After 2–3 misses, rest 10 minutes (WhatsApp throttles rapid attempts).</p>
+        <button id="resetBtn">Start completely over ↻</button>
+        <p class="hint">Wipes the half-finished session — a fresh code lands in about 15 seconds. Safe any time.</p>
+      </details>
+      <div class="divider">or scan a qr</div>
+      <button id="qrModeBtn" class="modebtn">Switch to QR scan</button>
     </div>
     <div id="qrView" hidden>
-      <p class="label">Scan to link — QR mode</p>
+      <p class="label">scan to link</p>
       <div class="qrbox big">
         <img id="qr" alt="Pairing QR" hidden>
         <small id="qrNote">waiting for a fresh QR…</small>
       </div>
       <p class="expires fresh" id="qrAge"></p>
-      <ol class="steps">
-        <li>Keep this page open on a <b>second screen</b> — laptop, friend's phone, cybercafé PC</li>
-        <li>On your phone: WhatsApp → Settings → <b>Linked devices</b> → Link a device</li>
-        <li>Point your phone's camera at the QR on the other screen</li>
-      </ol>
-      <p class="hint">The QR rotates about every 20 seconds — this page always shows the newest one. Nothing else touches the connection in QR mode, so the scan goes through clean.</p>
+      <details>
+        <summary>need a hand with scanning?</summary>
+        <p class="hint">A phone cannot scan its own screen — show this page on a <b>second screen</b> (laptop, a friend's phone, a cybercafé PC). On your phone: WhatsApp → Settings → <b>Linked devices</b> → Link a device, then point the camera. The QR rotates every ~20 seconds; this page always shows the newest one.</p>
+      </details>
       <button id="codeModeBtn" class="modebtn">Back to pairing code</button>
     </div>
-    <div class="divider">or pair a different number</div>
+    <div class="divider">or pair another number</div>
     <div class="numrow">
       <input id="pairInput" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="2347087299884">
       <button id="reqBtn">Get code</button>
     </div>
-    <p class="hint">Type any number — international like 2347087299884 or local like 07087299884 — and a code is generated for exactly that phone.</p>
-    <div class="divider">live pairing log</div>
-    <div class="log" id="pairLog">waiting for the first code…</div>
-    <button id="resetBtn">Start completely over ↻</button>
-    <p class="hint">Everything stuck, or the phone keeps cancelling the login? This wipes the half-finished session and comes back with a fresh QR in about 15 seconds. Safe any time.</p>
+    <p class="hint">Any phone gets its own code — international (234…) or local (0708…).</p>
+    <details>
+      <summary>live pairing log</summary>
+      <div class="log" id="pairLog">waiting for the first code…</div>
+    </details>
   </section>
 
   <section class="card center" id="waitCard" hidden>
@@ -253,12 +298,15 @@ const dashboardHtml = `<!doctype html>
   <section class="card" id="sessionsCard" hidden>
     <p class="label">other WhatsApps on this bot</p>
     <div id="sessionList" style="display:flex;flex-direction:column;gap:10px;"></div>
-    <div class="divider">connect another WhatsApp</div>
+    <div class="divider">connect another</div>
     <div class="numrow">
       <input id="sessInput" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="2348012345678">
       <button id="sessBtn">Connect</button>
     </div>
-    <p class="hint">Each connected WhatsApp becomes its own <b>private bot</b> on this server — commands answer only to that phone, and its chat is nobody else's business. The friend connects from <b>their own phone</b>: WhatsApp → Settings → Linked devices → Link with phone number, then types the code shown here. On free hosting about 2 extra phones fit alongside the main bot.</p>
+    <details>
+      <summary>how the extra phones work</summary>
+      <p class="hint">Each connected number becomes its own <b>private bot</b> on this server — commands answer only to that phone, its chats stay its business. The friend opens this page on <b>their own phone</b>, types their number, then links the same way you did. On free hosting about 2 extra phones fit alongside the main bot.</p>
+    </details>
   </section>
 
   <footer>DamzD • linked-device bot • no ads, no footers</footer>
@@ -278,16 +326,23 @@ const dashboardHtml = `<!doctype html>
   function updateExpiry() {
     if (!state || state.connected) return;
     var exp = document.getElementById("expires");
+    var ring = document.getElementById("ringFg");
     var age = parseInt(state.pairingCodeAgeSeconds, 10);
     if (isNaN(age) || !state.pairingCode) {
       exp.className = "expires";
-      exp.textContent = "asking WhatsApp for a code — it lands within about 30 seconds";
+      exp.textContent = "asking WhatsApp for a code — it lands within ~30 seconds";
+      if (ring) { ring.style.strokeDashoffset = "0"; ring.setAttribute("class", "ring-fg"); }
       return;
     }
     var left = 60 - age;
-    if (age < 30) { exp.className = "expires fresh"; exp.textContent = "fresh — type it on the phone now · " + left + "s left"; }
-    else if (age < 55) { exp.className = "expires stale"; exp.textContent = "getting old — hurry or tap New code · " + left + "s left"; }
-    else { exp.className = "expires dead"; exp.textContent = "expired — tap New code ↻ and type the NEW code"; }
+    if (ring) {
+      var frac = Math.max(0, Math.min(1, left / 60));
+      ring.style.strokeDashoffset = String(Math.round(553 * (1 - frac)));
+      ring.setAttribute("class", frac < .15 ? "ring-fg dead" : frac < .5 ? "ring-fg warn" : "ring-fg");
+    }
+    if (age < 30) { exp.className = "expires fresh"; exp.textContent = "fresh · " + left + "s left"; }
+    else if (age < 55) { exp.className = "expires stale"; exp.textContent = "hurry or tap New code · " + left + "s"; }
+    else { exp.className = "expires dead"; exp.textContent = "expired — tap New code ↻"; }
   }
   function updateQrAge() {
     var el = document.getElementById("qrAge");

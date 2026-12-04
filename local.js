@@ -60,6 +60,21 @@ function connectCard() {
 }
 
 let lastIntroAt = 0;
+// The note goes to the account that actually connected — first its plain JID,
+// then its LID form (WhatsApp hides numbers behind LIDs on migrated accounts,
+// and a plain @s.whatsapp.net send can silently dead-end there), then the
+// configured owner number. First target that accepts wins.
+function connectNoteTargets(sock) {
+  const jids = [];
+  const self = String(sock?.user?.id || "").split("@")[0].split(":")[0].replace(/\D/g, "");
+  if (self) jids.push(self + "@s.whatsapp.net");
+  const lid = String(sock?.user?.lid || "").split("@")[0].split(":")[0].replace(/\D/g, "");
+  if (lid) jids.push(lid + "@lid.whatsapp.net");
+  const configured = String(config.ownerNumber || "").replace(/\D/g, "");
+  if (configured) jids.push(configured + "@s.whatsapp.net");
+  return [...new Set(jids)];
+}
+
 async function sendConnectNote(runtime) {
   const now = Date.now();
   if (now - lastIntroAt < 60000) return;
@@ -67,22 +82,30 @@ async function sendConnectNote(runtime) {
   try {
     const sock = runtime.socket;
     if (!sock) return;
-    const number = String(config.ownerNumber || "").replace(/\D/g, "");
-    if (!number) return;
-    const own = number + "@s.whatsapp.net";
+    const targets = connectNoteTargets(sock);
+    if (!targets.length) return;
     const note = connectCard();
-    // One message: the picture with the status card as its caption — the
-    // split text-then-image send read like two different bots. The picture
-    // races an 8s timer with a text-only fallback and the send retries once,
-    // so the owner always hears the bot come online.
     const sendNote = async () => {
       let picture = null;
       try { picture = botImagePayload(config)?.image || null; } catch { /* fall back below */ }
-      return picture
-        ? sock.sendMessage(own, { image: picture, caption: note })
-        : sock.sendMessage(own, { text: note });
+      const payload = picture ? { image: picture, caption: note } : { text: note };
+      let lastError = null;
+      for (const jid of targets) {
+        try {
+          await Promise.race([
+            sock.sendMessage(jid, payload),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("send timeout")), 8000))
+          ]);
+          return;
+        } catch (error) {
+          lastError = error; // this JID dead-ended — try the next form
+        }
+      }
+      throw lastError || new Error("no connect-note target accepted the send");
     };
-    await Promise.race([sendNote(), new Promise(resolve => setTimeout(resolve, 8000))])
+    // The picture races an 8s timer per target and the whole note retries
+    // once, so the owner always hears the bot come online.
+    await sendNote()
       .catch(() => new Promise(resolve => setTimeout(resolve, 2500)).then(() => sendNote()));
   } catch { /* the note is cosmetic — never block the runtime */ }
 }

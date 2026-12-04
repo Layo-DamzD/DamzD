@@ -48,6 +48,28 @@ function safeMediaUrl(value, label = "media") {
   }
 }
 
+// The one line the owner wants before the audio lands: "Song found: track by
+// artist". The metadata oracle and the Spotify bridge label "Artist — Track"
+// (em dash); raw YouTube titles ride "Artist - Track (Official Video)" — the
+// promo clutter is stripped so the line stays clean.
+function songFoundLine(result, query) {
+  const raw = String(result?.title || query || "")
+    .replace(/[\r\n*_`~]/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
+  if (!raw) return "🎵 Song found — delivering it now.";
+  const emDash = raw.split(/\s+[—–]\s+/);
+  if (emDash.length >= 2 && emDash[0].trim() && emDash.slice(1).join(" ").trim()) {
+    return "🎵 Song found: *" + emDash.slice(1).join(" — ").trim() + "* by *" + emDash[0].trim() + "*";
+  }
+  const parts = raw.split(/\s+-\s+/);
+  if (parts.length >= 2 && parts[0].trim()) {
+    const track = parts.slice(1).join(" - ")
+      .replace(/\s*\((?:official|lyrics?|audio|video|mv|visualizer|hd|4k|remaster[^)]*)[^)]*\)/gi, "")
+      .replace(/\s*\[[^\]]*\]/g, "").trim();
+    if (track) return "🎵 Song found: *" + track + "* by *" + parts[0].trim() + "*";
+  }
+  return "🎵 Song found: *" + raw + "*";
+}
+
 function chooseMedia(data) {
   const medias = Array.isArray(data?.medias) ? data.medias :
     Array.isArray(data?.media) ? data.media : [];
@@ -245,48 +267,40 @@ export default [
   {
     name: "song",
     category: "Downloads",
-    description: "Send any song as full audio — Audius, Audiomack, SoundCloud and JioSaavn serve the real track; honest link otherwise.",
+    description: "Send any song as full audio — the way it lands: song found, artist named, audio right behind it.",
     run: async ctx => {
       const query = String(ctx.args || "").trim();
       if (!query) throw new Error("Usage: " + ctx.config.prefix + "song song title or artist");
-      await ctx.reply("🎵 Finding your song: " + query.slice(0, 120) + "...");
       const result = await searchYouTubeAudio(query);
-      // the HLS tier delivers the audio as an in-memory buffer
+      // "Song found" speaks FIRST — the audio lands right behind it. No
+      // pre-message, no download box, no codec story (owner rule).
+      const found = songFoundLine(result, query);
       if (result.audioBuffer?.length) {
         const cleanTitle = String(result.title || query).replace(/[\r\n*_`~]/g, " ").trim().slice(0, 150);
-        const caption = unicodeBox("📥 DOWNLOAD READY",
-          "✅ *" + cleanTitle + "*\n📦 Size: " + (result.audioBuffer.length / 1048576).toFixed(1) + " MB",
-          { footer: true });
+        await ctx.reply(found);
         await ctx.send({
           audio: result.audioBuffer,
           mimetype: result.mimetype || "audio/mp4",
           fileName: safeFileName(cleanTitle, "DamzD-song") + ".m4a",
           ptt: false
         });
-        await ctx.reply(caption);
         return;
       }
       if (!result.audioUrl && result.youtubeUrl) {
         // Spotify bridge tier — keyless anonymous search (embed-page token)
-        // → official track → 320kbps spotifydl conversion. This is what
-        // makes western mainstream, afrobeats and game OSTs deliverable
-        // when the YouTube-tier sources come up empty. Sped-up/remix traps
-        // are scored down and the delivered title is guarded against the
-        // query, with the next-best candidate tried on refusal.
+        // → official track → conversion. Sped-up/remix traps are scored down
+        // and the delivered title is guarded against the query, with the
+        // next-best candidate tried on refusal.
         try {
           const spotify = await spotifyFullTrack(query);
+          await ctx.reply(songFoundLine(spotify, query));
           await ctx.send({ audio: { url: spotify.url }, mimetype: "audio/mpeg", ptt: false });
-          await ctx.reply(unicodeBox("📥 DOWNLOAD READY",
-            "✅ *" + String(spotify.title || query).replace(/[\r\n*_`~]/g, " ").trim().slice(0, 150) + "*\n💠 Spotify · 320kbps",
-            { footer: true }));
           return;
         } catch { /* fall through to the honest link box */ }
-        // nothing downloadable anywhere — hand over the honest link box
-        await ctx.reply(unicodeBox("🎵 SONG FOUND",
-          result.title + "\n\nI could not get a downloadable audio for this one right now.\n🔗 " + result.youtubeUrl,
-          { footer: true }));
+        await ctx.reply(found + "\n🔗 " + result.youtubeUrl);
         return;
       }
+      await ctx.reply(found);
       // Audiomack/Saavn serve .m4a (audio/mp4); Audius/SoundCloud serve mp3.
       const isMp4 = /audio\/mp4/.test(result.mimetype || "") || /\.m4a(\?|$)/.test(result.audioUrl || "");
       await sendDownloadedMedia(ctx, result.audioUrl, result.title, {

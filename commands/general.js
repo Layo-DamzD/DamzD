@@ -59,10 +59,26 @@ function capitalize(text) {
   return String(text || "").charAt(0).toUpperCase() + String(text || "").slice(1);
 }
 
-function groupedCategories(commands) {
+// Owner machinery stays off the menus in groups — supremacy switches, access
+// mode, session admin, presence and status automation: nobody else's
+// business (owner rule). In a DM the full list still shows.
+const SENSITIVE_IN_GROUPS = new Set([
+  "supremacy", "accessmode", "runtime", "prefix",
+  "sessions", "ban", "unban",
+  "typing", "autotype", "autorec", "online", "pres",
+  "autostatus", "statusreact", "statusreacton", "statusreactmode", "statusreactkeys"
+]);
+
+function menuVisible(command, inGroup) {
+  if (command.hidden) return false;
+  if (!inGroup) return true;
+  return command.category !== "Owner" && !SENSITIVE_IN_GROUPS.has(String(command.name || ""));
+}
+
+function groupedCategories(commands, inGroup = false) {
   const categories = new Map();
   for (const command of commands || []) {
-    if (command.hidden) continue;
+    if (!menuVisible(command, inGroup)) continue;
     const list = categories.get(command.category) || [];
     list.push(command);
     categories.set(command.category, list);
@@ -103,8 +119,8 @@ function menuHeader(commands, config) {
   ].join("\n");
 }
 
-function buildCategoryOverview(commands, config) {
-  const categories = groupedCategories(commands);
+function buildCategoryOverview(commands, config, inGroup = false) {
+  const categories = groupedCategories(commands, inGroup);
   const lines = [menuHeader(commands, config)];
   lines.push(BOX_TOP + "⌂ " + mbold("SECTIONS") + " 〕");
   for (const [category, list] of categories.entries()) {
@@ -122,9 +138,9 @@ function buildCategoryOverview(commands, config) {
   return lines.join("\n") + "\n\n" + MENU_ENDING;
 }
 
-function buildFullList(commands, config) {
+function buildFullList(commands, config, inGroup = false) {
   const boxes = [menuHeader(commands, config)];
-  for (const [category, list] of groupedCategories(commands).entries()) {
+  for (const [category, list] of groupedCategories(commands, inGroup).entries()) {
     boxes.push(sectionTitle(category));
     for (const command of list) {
       boxes.push(BOX_LINE + "› " + config.prefix + command.name + " — " + capitalize(command.description));
@@ -135,11 +151,11 @@ function buildFullList(commands, config) {
   return boxes.join("\n");
 }
 
-function buildSection(commands, config, wanted) {
+function buildSection(commands, config, wanted, inGroup = false) {
   const lower = String(wanted || "").trim().toLowerCase();
   const matches = new Map();
   for (const command of commands || []) {
-    if (command.hidden) continue;
+    if (!menuVisible(command, inGroup)) continue;
     if (String(command.category).toLowerCase() === lower) {
       matches.set(command.category, [...(matches.get(command.category) || []), command]);
     }
@@ -156,10 +172,10 @@ function buildSection(commands, config, wanted) {
   return boxes.join("\n") + "\n\n" + MENU_ENDING;
 }
 
-function buildCommandDetail(commands, config, wanted) {
+function buildCommandDetail(commands, config, wanted, inGroup = false) {
   const lower = String(wanted || "").toLowerCase().replace(/^\./, "").trim();
   for (const command of commands || []) {
-    if (command.hidden) continue;
+    if (!menuVisible(command, inGroup)) continue;
     const names = [command.name, ...(command.aliases || [])];
     if (!names.includes(lower)) continue;
     const lines = [
@@ -197,14 +213,15 @@ const commands = [
     description: "show my sections at a glance",
     run: async ctx => {
       const wanted = String(ctx.args || "").trim();
-      const section = wanted ? buildSection(ctx.commands, ctx.config, wanted) : null;
+      const inGroup = String(ctx.jid || "").endsWith("@g.us");
+      const section = wanted ? buildSection(ctx.commands, ctx.config, wanted, inGroup) : null;
       if (wanted && !section) {
         await ctx.reply(
           "I do not have a section called *" + wanted + "*. Send " + ctx.config.prefix + "menu to see the list of sections."
         );
         return;
       }
-      await sendMenuWithImage(ctx, section || buildCategoryOverview(ctx.commands, ctx.config));
+      await sendMenuWithImage(ctx, section || buildCategoryOverview(ctx.commands, ctx.config, inGroup));
     }
   },
   {
@@ -213,16 +230,17 @@ const commands = [
     description: "the full list of every command and what it does",
     run: async ctx => {
       const wanted = String(ctx.args || "").trim();
+      const inGroup = String(ctx.jid || "").endsWith("@g.us");
       if (!wanted) {
-        await sendMenuWithImage(ctx, buildFullList(ctx.commands, ctx.config));
+        await sendMenuWithImage(ctx, buildFullList(ctx.commands, ctx.config, inGroup));
         return;
       }
-      const detail = buildCommandDetail(ctx.commands, ctx.config, wanted);
+      const detail = buildCommandDetail(ctx.commands, ctx.config, wanted, inGroup);
       if (detail) {
         await ctx.reply(detail);
         return;
       }
-      const section = buildSection(ctx.commands, ctx.config, wanted);
+      const section = buildSection(ctx.commands, ctx.config, wanted, inGroup);
       if (section) {
         await ctx.reply(section);
         return;

@@ -1,5 +1,6 @@
-// The execution-feedback stickers, the auto-extract pipeline and the session
-// manager's pure rules — the v2.6.0 owner requests.
+// The execution-feedback reactions, the auto-extract pipeline and the session
+// manager's pure rules — the v2.6.0 owner requests (feedback is emoji now,
+// Batman-style: the face stickers are retired).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,16 +25,14 @@ import { loadCommands } from "../handlers/command-loader.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-test("the tick and cross stickers exist and are real webp", () => {
-  for (const name of ["reaction-tick.webp", "reaction-x.webp", "delivery-sticker.webp"]) {
-    const buffer = fs.readFileSync(path.join(here, "../assets", name));
-    assert.ok(buffer.length > 1000, name + " should carry real pixels");
-    assert.equal(buffer.slice(0, 4).toString("ascii"), "RIFF", name + " is a RIFF container");
-    assert.equal(buffer.slice(8, 12).toString("ascii"), "WEBP", name + " is webp");
-  }
+test("the delivery sticker asset still ships (used outside feedback)", () => {
+  const buffer = fs.readFileSync(path.join(here, "../assets", "delivery-sticker.webp"));
+  assert.ok(buffer.length > 1000, "delivery-sticker.webp should carry real pixels");
+  assert.equal(buffer.slice(0, 4).toString("ascii"), "RIFF", "RIFF container");
+  assert.equal(buffer.slice(8, 12).toString("ascii"), "WEBP", "webp");
 });
 
-test("feedback gates: .ggs never takes the branded sticker, the switch can turn it off", () => {
+test("feedback gates: .ggs never takes the branded reaction, the switch can turn it off", () => {
   assert.equal(feedbackAllowed({}, "menu"), true);
   assert.equal(feedbackAllowed({ reactionFeedback: false }, "menu"), false);
   assert.equal(feedbackAllowed({}, "ggs"), false, ".ggs keeps its plain 👍");
@@ -41,24 +40,26 @@ test("feedback gates: .ggs never takes the branded sticker, the switch can turn 
   assert.equal(feedbackAllowed({}, ""), true);
 });
 
-test("failure stickers only speak in the owner's own DM", () => {
+test("failure reactions only speak in the owner's own DM", () => {
   const config = { ownerNumber: "2347087299884" };
   const ownerJid = "2347087299884@s.whatsapp.net";
   assert.equal(failureFeedbackTarget(ownerJid, config), ownerJid);
   assert.equal(failureFeedbackTarget("120363020@g.us", config), "", "groups never see failures");
   assert.equal(failureFeedbackTarget("2348012345678@s.whatsapp.net", config), "", "other DMs never see failures");
-  assert.equal(failureFeedbackTarget(ownerJid, {}), "", "no owner number, no failure sticker");
+  assert.equal(failureFeedbackTarget(ownerJid, {}), "", "no owner number, no failure reaction");
 });
 
-test("reactResult sends the tick quoted to the command and the cross only to the owner", async () => {
+test("reactResult reacts ✅ on the command and ❌ only in the owner's DM", async () => {
   const sends = [];
   const sock = { sendMessage: async (jid, content, options) => { sends.push({ jid, content, options }); } };
   const msg = { key: { id: "cmd1", remoteJid: "2348012345678@s.whatsapp.net" }, message: { conversation: ".menu" } };
 
   await reactResult({ sock, jid: msg.key.remoteJid, msg, config: {}, commandName: "menu" }, true);
-  assert.equal(sends.length, 1, "success → tick in the chat that ran the command");
-  assert.ok(sends[0].content.sticker.length > 1000);
-  assert.equal(sends[0].options.quoted, msg);
+  assert.equal(sends.length, 1, "success → ✅ in the chat that ran the command");
+  assert.equal(sends[0].content.react.text, "✅");
+  assert.equal(sends[0].content.react.key.id, "cmd1", "the reaction lands on the command message");
+  assert.equal(sends[0].jid, msg.key.remoteJid);
+  assert.equal(sends[0].options, undefined, "reactions need no quoting");
 
   await reactResult({
     sock, jid: "2348012345678@s.whatsapp.net", msg,
@@ -70,8 +71,9 @@ test("reactResult sends the tick quoted to the command and the cross only to the
     sock, jid: "2347000000000@s.whatsapp.net", msg,
     config: { ownerNumber: "2347000000000" }, commandName: "menu"
   }, false);
-  assert.equal(sends.length, 2, "failure in the owner DM → cross sticker");
-  assert.ok(sends[1].content.sticker.length > 1000);
+  assert.equal(sends.length, 2, "failure in the owner DM → ❌");
+  assert.equal(sends[1].content.react.text, "❌");
+  assert.equal(sends[1].content.react.key.id, "cmd1");
 
   await reactResult({ sock, jid: msg.key.remoteJid, msg, config: {}, commandName: "ggs" }, true);
   assert.equal(sends.length, 2, ".ggs is excluded from the branded feedback");

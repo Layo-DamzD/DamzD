@@ -98,46 +98,43 @@ export async function requestSummary(prompt) {
     extractApiText(payload);
 }
 
-// The smart router: .claude is the primary name and .chatgpt is its own
-// separate command again (owner call — not an alias). Both share the run
-// below; .ai/.fable/.ask stay as .claude aliases so muscle memory holds.
-const routerRun = async ctx => {
+// The chat brains. .claude is the primary name, .chatgpt is its own
+// separate command again (owner call — not an alias), and .gemini rides the
+// same smart pick (owner: "even gemini needs smart router"). The routing
+// itself stays quiet — no router talk in the menu or the titles.
+function makeRouterRun(title) {
+  return async ctx => {
       const prompt = requirePrompt(ctx);
       const lower = prompt.toLowerCase();
       const wantsMaths = /\d\s*[-+*/^%]\s*\d|\bsolve|equation|integral|derivative|percentage|fraction\b/.test(lower);
-      const wantsCode = /\bcode|function|bug|error|javascript|python|css|html|sql|api|regex|compile|debug\b/.test(lower);
-      const wantsCreative = /\bstory|poem|poetry|lyrics|creative|imagine|caption|slogan|name ideas|essay|fable|tale|novel|plot\b/.test(lower);
       // Endpoint reality (verified live): /ai/Claude, /ai/Gemini, /ai/Grok
       // and /ai/Qwen-Claude-Haiku are dead (404/500). /ai/Deepseek and
-      // /ai/Secret (the Claude-backed brain) answer. The router stays smart
-      // but only picks between providers that actually work.
+      // /ai/Secret (the Claude-backed brain) answer.
       const endpoint = wantsMaths ? "/ai/Deepseek" : "/ai/Secret";
-      const title = wantsMaths ? "🧠 SMART ROUTE → DEEPSEEK (MATHS)"
-        : wantsCode ? "🧠 SMART ROUTE → CLAUDE (CODE)"
-        : wantsCreative ? "🧠 SMART ROUTE → CLAUDE (CREATIVE)"
-        : "🧠 SMART ROUTE → CLAUDE";
+      const label = wantsMaths ? "➗ DEEPSEEK · MATHS" : title;
       const payload = await requestExternalJson(OMEGATECH + endpoint, {
         action: "chat",
         message: prompt
       });
       const answer = valueAt(payload, ["result", "answer", "data.answer", "reply", "data.reply"]) ||
         extractApiText(payload);
-      await sendAnswer(ctx, title, answer);
-};
+      await sendAnswer(ctx, label, answer);
+  };
+}
 
 export default [
   {
     name: "claude",
     aliases: ["ai", "fable", "ask"],
     category: "AI & Chat",
-    description: "Smart router — reads your question and picks the best brain for it: code, maths, creative or quick answers",
-    run: routerRun
+    description: "Ask Claude anything — quick answers, code, maths and creative writing",
+    run: makeRouterRun("🧠 CLAUDE")
   },
   {
     name: "chatgpt",
     category: "AI & Chat",
-    description: "Smart router — reads your question and picks the best brain for it: code, maths, creative or quick answers",
-    run: routerRun
+    description: "Ask ChatGPT anything — quick answers, code, maths and creative writing",
+    run: makeRouterRun("🤖 CHATGPT")
   },
   {
     name: "mathgpt",
@@ -194,16 +191,16 @@ export default [
       await sendAnswer(ctx, "📚 SUMMARY", answer);
     }
   },
-  createPuterCommand({
+  {
     name: "gemini",
-    title: "💎 GEMINI 4 ARGON",
-    family: "gemini",
-    description: "Google Gemini 4 Argon on the owner's Puter accounts — fast, broad-knowledge answers."
-  }),
+    category: "AI & Chat",
+    description: "Ask Gemini anything — quick answers, code, maths and creative writing",
+    run: makeRouterRun("💎 GEMINI")
+  },
   createPuterCommand({
     name: "grok",
     title: "⚡ GROK 4.6",
     family: "grok",
-    description: "xAI Grok 4.6 on the owner's Puter accounts — witty, direct takes."
+    description: "Ask Grok anything — witty, direct takes."
   })
 ];
