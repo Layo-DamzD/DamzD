@@ -268,6 +268,7 @@ const dashboardHtml = `<!doctype html>
       <button id="reqBtn">Get code</button>
     </div>
     <p class="hint">Any phone gets its own code — international (234…) or local (0708…).</p>
+    <p class="hint" id="connHint" hidden></p>
     <details>
       <summary>live pairing log</summary>
       <div class="log" id="pairLog">waiting for the first code…</div>
@@ -414,6 +415,24 @@ const dashboardHtml = `<!doctype html>
       else { qrImg.hidden = true; qrNote.hidden = false; }
       var input = document.getElementById("pairInput");
       if (!input.value && state.pairingNumber) input.placeholder = state.pairingNumber;
+      // The honest wait-line: when the socket has been alive a while but
+      // WhatsApp has issued no pairing request, say so — that silence is the
+      // daily new-device pairing limit, not a broken button.
+      var hint = document.getElementById("connHint");
+      if (hint) {
+        var age = parseInt(state.socketAgeSeconds, 10) || 0;
+        if (!state.qrSeen && age > 20 && (state.runtimeStatus === "connecting" || state.runtimeStatus === "reconnecting")) {
+          hint.hidden = false;
+          hint.textContent = "WhatsApp connection: " + state.runtimeStatus + " for " + age +
+            "s, no pairing request yet. WhatsApp caps new-device linkings per day — " +
+            "if codes keep failing, wait a few hours, then try again here.";
+        } else if (state.qrSeen) {
+          hint.hidden = false;
+          hint.textContent = "WhatsApp is ready to pair — request a code below.";
+        } else {
+          hint.hidden = true;
+        }
+      }
     }
   }
   function renderSessions() {
@@ -641,6 +660,15 @@ export function startDashboardServer({ runtime, config, commandCount, sessionDir
         pauseNote: "",
         connected: Boolean(s.connected),
         number: s.phoneNumber || "",
+        // Connection truth for the pairing screen: a socket alive for minutes
+        // with qrSeen=false means WhatsApp isn't issuing pairing requests
+        // (daily new-device limit) — the site can finally say why.
+        runtimeStatus: String(s.status || ""),
+        runtimeLastError: String(s.lastError || ""),
+        qrSeen: Boolean(s.qrSeen),
+        socketAgeSeconds: s.socketAgeSeconds ?? null,
+        reconnectAttempts: Number(s.reconnectAttempts || 0),
+        sessionBackup: runtime.sessionBackupStatus || { enabled: false },
         pairingCode: pairing ? pairingCode : null,
         pairingNumber: pairing ? pairingNumber : null,
         pairingCodeAgeSeconds: pairingCodeAt ? Math.floor((Date.now() - pairingCodeAt) / 1000) : null,
