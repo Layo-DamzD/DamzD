@@ -1,6 +1,6 @@
 {
   "name": "damzd-bot",
-  "version": "2.6.4",
+  "version": "2.6.5",
   "private": false,
   "description": "DamzD Bot — WhatsApp automation on the FEI-XMD engine, DamzD skin and commands on top.",
   "type": "module",
@@ -20,6 +20,7 @@
     "@whiskeysockets/baileys": "7.0.0-rc14",
     "crypto-js": "^4.2.0",
     "dotenv": "^16.6.1",
+    "mongodb": "^7.10.0",
     "pg": "^8.16.3",
     "pino": "^9.7.0",
     "qrcode": "^1.5.4"

@@ -9,7 +9,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { createSessionBackup, isPairedCredsFile } from "../lib/session-backup.js";
+import {
+  createSessionBackup,
+  createMongoStore,
+  isPairedCredsFile,
+  pickBackupStoreKind
+} from "../lib/session-backup.js";
 
 async function tmpDir(label) {
   return fs.mkdtemp(path.join(os.tmpdir(), "damzd-backup-" + label + "-"));
@@ -68,6 +73,7 @@ test("save → wipe → restore round-trip through a (stub) Postgres pool", asyn
   const pool = stubPool();
   const backup = createSessionBackup({
     sessionDirectory: dir,
+    mongoUri: "",
     connectionString: "postgres://stub",
     poolFactory: () => pool
   });
@@ -102,6 +108,7 @@ test("restore never clobbers a live session, and refuses to save unpaired state"
   const pool = stubPool();
   const backup = createSessionBackup({
     sessionDirectory: dir,
+    mongoUri: "",
     connectionString: "postgres://stub",
     poolFactory: () => pool
   });
@@ -114,6 +121,7 @@ test("restore never clobbers a live session, and refuses to save unpaired state"
   await fs.writeFile(path.join(unpaired, "creds.json"), JSON.stringify({ registered: false }));
   const backup2 = createSessionBackup({
     sessionDirectory: unpaired,
+    mongoUri: "",
     connectionString: "postgres://stub",
     poolFactory: () => stubPool()
   });
@@ -145,10 +153,101 @@ test("a failed restore wipes the half-extracted dir so Baileys starts fresh", as
   };
   const backup = createSessionBackup({
     sessionDirectory: dir,
+    mongoUri: "",
     connectionString: "postgres://stub",
     poolFactory: () => pool
   });
   const restored = await backup.restoreIfMissing();
   assert.equal(restored.restored, false, "garbage payload refuses to restore");
   assert.equal(fsSync.existsSync(dir), false, "partial extraction is cleaned up");
+});
+
+test("store selection: MongoDB wins when set, Postgres is the fallback, none is honest", () => {
+  assert.equal(pickBackupStoreKind({ mongoUri: "mongodb+srv://u:p@cluster0.x.mongodb.net/damzd" }), "mongodb");
+  assert.equal(pickBackupStoreKind({ mongoUri: "mongodb://localhost:27017/damzd" }), "mongodb");
+  assert.equal(pickBackupStoreKind({ connectionString: "postgresql://u:p@host/db" }), "postgres");
+  assert.equal(pickBackupStoreKind({ connectionString: "postgres://u:p@host/db" }), "postgres");
+  // Both set → MongoDB, the never-expires store, is the owner's choice.
+  assert.equal(pickBackupStoreKind({ mongoUri: "mongodb://x", connectionString: "postgres://y" }), "mongodb");
+  assert.equal(pickBackupStoreKind({ mongoUri: "", connectionString: "" }), "none");
+  assert.equal(pickBackupStoreKind({ mongoUri: "  ", connectionString: "mysql://nope" }), "none", "unknown schemes are refused");
+});
+
+function stubMongoClient() {
+  const docs = new Map();
+  const col = {
+    indexes: [],
+    async createIndex(spec, opts) { this.indexes.push({ spec, opts }); return "slot_1"; },
+    async updateOne(filter, update) {
+      const slot = filter.slot;
+      const existing = docs.get(slot);
+      docs.set(slot, { slot, payload: update.$set.payload, updatedAt: update.$set.updatedAt });
+      return { matchedCount: existing ? 1 : 0, modifiedCount: existing ? 1 : 0, upsertedCount: existing ? 0 : 1 };
+    },
+    async findOne(filter) {
+      return docs.get(filter.slot) || null;
+    }
+  };
+  return {
+    async connect() {},
+    db() {
+      return { collection: () => col };
+    },
+    async close() {},
+    _col: col,
+    _docs: docs
+  };
+}
+
+test("save → wipe → restore round-trip through MongoDB (the owner's store)", async () => {
+  const parent = await tmpDir("mongoparent");
+  const dir = path.join(parent, "auth_info_baileys");
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, "creds.json"), pairedCreds());
+  await fs.writeFile(path.join(dir, "session-MONGO.json"), JSON.stringify({ mongo: true }));
+
+  const client = stubMongoClient();
+  const backup = createSessionBackup({
+    sessionDirectory: dir,
+    mongoUri: "mongodb+srv://u:p@cluster0.x.mongodb.net/damzd",
+    connectionString: "",
+    clientFactory: () => client
+  });
+  assert.equal(backup.enabled, true, "Mongo URI → backup enabled");
+  assert.equal(backup.kind, "mongodb");
+  assert.deepEqual(backup.status(), { enabled: true, kind: "mongodb", lastSavedAt: null, lastError: "" });
+
+  const saved = await backup.flush();
+  assert.equal(saved.saved, true, "paired session lands in Mongo");
+  assert.ok(saved.bytes > 100);
+  assert.ok(client._col.indexes.some(i => i.spec.slot === 1 && i.opts.unique), "unique slot index exists");
+  assert.equal(client._docs.get("auth_info_baileys").slot, "auth_info_baileys", "one doc per session slot");
+
+  await fs.rm(dir, { recursive: true, force: true });
+  const restored = await backup.restoreIfMissing();
+  assert.equal(restored.restored, true, "deploy-wiped session comes back from Mongo");
+  assert.equal(
+    await fs.readFile(path.join(dir, "session-MONGO.json"), "utf8"),
+    JSON.stringify({ mongo: true })
+  );
+  assert.ok(backup.status().lastSavedAt, "status carries the save time");
+  await backup.close();
+});
+
+test("Mongo connection failure degrades to a fresh start, never blocks the boot", async () => {
+  const parent = await tmpDir("mongofail");
+  const dir = path.join(parent, "auth_info_baileys");
+  const client = stubMongoClient();
+  client.connect = async () => { throw new Error("ETIMEDOUT server selection"); };
+  const backup = createSessionBackup({
+    sessionDirectory: dir,
+    mongoUri: "mongodb://down-host:27017/damzd",
+    connectionString: "",
+    clientFactory: () => client
+  });
+  const restored = await backup.restoreIfMissing();
+  assert.equal(restored.restored, false, "unreachable Mongo → start fresh");
+  assert.match(restored.reason, /ETIMEDOUT/);
+  assert.ok(backup.status().lastError.includes("ETIMEDOUT"), "status surfaces the failure");
+  await backup.close();
 });
