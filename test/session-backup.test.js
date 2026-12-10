@@ -12,6 +12,7 @@ import path from "node:path";
 import {
   createSessionBackup,
   createMongoStore,
+  binaryToBuffer,
   isPairedCredsFile,
   pickBackupStoreKind
 } from "../lib/session-backup.js";
@@ -249,5 +250,66 @@ test("Mongo connection failure degrades to a fresh start, never blocks the boot"
   assert.equal(restored.restored, false, "unreachable Mongo → start fresh");
   assert.match(restored.reason, /ETIMEDOUT/);
   assert.ok(backup.status().lastError.includes("ETIMEDOUT"), "status surfaces the failure");
+  await backup.close();
+});
+
+test("binaryToBuffer: the live Atlas shape round-trips byte for byte", () => {
+  const bytes = Buffer.from("\x1f\x8b\x08tarball-ish payload", "latin1");
+  assert.ok(Buffer.isBuffer(binaryToBuffer(bytes)), "plain Buffer passes through");
+  assert.equal(binaryToBuffer(bytes).toString(), bytes.toString(), "no conversion loss");
+
+  // The exact BSON Binary shape live Atlas returned: { buffer, position }.
+  const backing = Buffer.concat([bytes, Buffer.alloc(64, 0xEE)]); // oversized backing
+  const binary = { buffer: backing, position: bytes.length };
+  const out = binaryToBuffer(binary);
+  assert.equal(out.length, bytes.length, "only the USED bytes survive (position, not the backing)");
+  assert.equal(out.toString(), bytes.toString(), "bytes identical");
+  assert.equal(binaryToBuffer(Buffer.from("x")).toString(), "x", "simple case stays simple");
+});
+
+// The bug that bit the live cluster: Buffer.from(Binary) silently produced a
+// ZERO-byte buffer, so load() honestly reported "no-backup" for a doc that was
+// there. This stub stores the payload in the Binary shape Atlas actually uses.
+function stubMongoClientBinaryShape() {
+  const docs = new Map();
+  const col = {
+    async createIndex() { return "slot_1"; },
+    async updateOne(filter, update) {
+      const payload = Buffer.from(update.$set.payload);
+      // Store it the way bson deserialization hands it back on Atlas.
+      docs.set(filter.slot, { slot: filter.slot, payload: { buffer: Buffer.concat([payload, Buffer.alloc(16, 0xFF)]), position: payload.length } });
+      return { upsertedCount: 1 };
+    },
+    async findOne(filter) { return docs.get(filter.slot) || null; }
+  };
+  return {
+    async connect() {},
+    db() { return { collection: () => col }; },
+    async close() {}
+  };
+}
+
+test("save → restore round-trip when findOne returns BSON-Binary-shaped payloads (live Atlas)", async () => {
+  const parent = await tmpDir("mongobinary");
+  const dir = path.join(parent, "auth_info_baileys");
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, "creds.json"), pairedCreds());
+  await fs.writeFile(path.join(dir, "session-BIN.json"), JSON.stringify({ shape: "binary" }));
+
+  const backup = createSessionBackup({
+    sessionDirectory: dir,
+    mongoUri: "mongodb+srv://u:p@cluster0.x.mongodb.net/damzd",
+    connectionString: "",
+    clientFactory: () => stubMongoClientBinaryShape()
+  });
+  assert.equal((await backup.flush()).saved, true, "save lands as before");
+
+  await fs.rm(dir, { recursive: true, force: true });
+  const restored = await backup.restoreIfMissing();
+  assert.equal(restored.restored, true, "Binary-shaped payloads restore — no more phantom no-backup");
+  assert.equal(
+    await fs.readFile(path.join(dir, "session-BIN.json"), "utf8"),
+    JSON.stringify({ shape: "binary" })
+  );
   await backup.close();
 });
