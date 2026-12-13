@@ -187,6 +187,10 @@ function stubMongoClient() {
     },
     async findOne(filter) {
       return docs.get(filter.slot) || null;
+    },
+    async deleteOne(filter) {
+      const had = docs.delete(filter.slot);
+      return { deletedCount: had ? 1 : 0 };
     }
   };
   return {
@@ -312,4 +316,47 @@ test("save → restore round-trip when findOne returns BSON-Binary-shaped payloa
     JSON.stringify({ shape: "binary" })
   );
   await backup.close();
+});
+
+// v2.6.9: WhatsApp logged the device out server-side → the stored backup is
+// provably dead and must burn (Atlas doc + local dir), or a stale identity
+// would restore-loop into endless logouts. The fresh pair overwrites the slot.
+test("clear() burns the dead backup: Atlas doc gone, local dir gone, next restore says no-backup", async () => {
+  const parent = await tmpDir("burnparent");
+  const dir = path.join(parent, "auth_info_baileys");
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, "creds.json"), pairedCreds());
+
+  const client = stubMongoClient();
+  const backup = createSessionBackup({
+    sessionDirectory: dir,
+    mongoUri: "mongodb+srv://u:p@cluster0.x.mongodb.net/damzd",
+    connectionString: "",
+    clientFactory: () => client
+  });
+  assert.equal((await backup.flush()).saved, true, "save lands first");
+  assert.equal(client._docs.size, 1, "one doc in Atlas");
+
+  const statusBefore = backup.status();
+  assert.ok(statusBefore.lastSavedAt, "lastSavedAt was set by the save");
+
+  await backup.clear();
+  assert.equal(client._docs.size, 0, "Atlas doc deleted — dead identity cannot resurrect");
+  assert.ok(!fsSync.existsSync(dir), "local session dir wiped");
+  assert.equal(backup.status().lastSavedAt, null, "status resets");
+
+  const after = await backup.restoreIfMissing();
+  assert.equal(after.restored, false, "nothing to restore after the burn");
+  assert.equal(after.reason, "no-backup");
+  await backup.close();
+});
+
+test("disabledBackup.clear() is a no-op (no Mongo configured)", async () => {
+  const parent = await tmpDir("burndisabled");
+  const dir = path.join(parent, "auth_info_baileys");
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, "creds.json"), pairedCreds());
+  const backup = createSessionBackup({ sessionDirectory: dir, connectionString: "", mongoUri: "" });
+  await backup.clear(); // must not throw, must not touch the dir
+  assert.ok(fsSync.existsSync(path.join(dir, "creds.json")), "disabled backup leaves the session alone");
 });
