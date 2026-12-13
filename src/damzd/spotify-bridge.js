@@ -165,6 +165,85 @@ async function anonymousSpotifySearch(query) {
   throw new Error("anonymous spotify search failed: " + lastMessage);
 }
 
+// ---- official search rung: free developer.spotify.com creds ----
+// The anonymous embed-token pool is IP-rate-limited on datacenter hosts
+// (2026-12-13 probe: persistently 429, retries did not lift it). With
+// SPOTIFY_CLIENT_ID + SPOTIFY_CLIENT_SECRET (free, any Spotify account) the
+// same /v1/search runs on a real app quota — client-credentials token, cached
+// ~55 minutes of its 60. Anonymous search stays as the fallback rung.
+let officialToken = "";
+let officialTokenAt = 0;
+
+export function officialCredentials() {
+  const clientId = String(process.env.SPOTIFY_CLIENT_ID || "").trim();
+  const clientSecret = String(process.env.SPOTIFY_CLIENT_SECRET || "").trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+// Test hook: reset the module token caches so tests are order-independent.
+export function resetSpotifyCachesForTest() {
+  officialToken = "";
+  officialTokenAt = 0;
+  cachedToken = "";
+  cachedTokenAt = 0;
+}
+
+async function officialTokenFetch(fetchImpl) {
+  if (officialToken && Date.now() - officialTokenAt < 3300_000) return officialToken;
+  const { clientId, clientSecret } = officialCredentials();
+  const response = await (fetchImpl || fetch)("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: {
+      authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"),
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    body: "grant_type=client_credentials",
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.access_token) {
+    throw new Error(`official spotify token failed (HTTP ${response.status})`);
+  }
+  officialToken = String(payload.access_token);
+  officialTokenAt = Date.now();
+  return officialToken;
+}
+
+export async function officialSpotifySearch(query, { fetchImpl } = {}) {
+  if (!officialCredentials()) throw new Error("no SPOTIFY_CLIENT_ID/SECRET configured");
+  const token = await officialTokenFetch(fetchImpl);
+  const response = await (fetchImpl || fetch)(SPOTIFY_API + encodeURIComponent(query.slice(0, 120)), {
+    headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+    signal: AbortSignal.timeout(30000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(`official spotify search failed (HTTP ${response.status})`);
+  const items = payload?.tracks?.items || [];
+  if (!items.length) throw new Error("official spotify search returned no tracks");
+  return items;
+}
+
+// Official first, anonymous behind it; the error names both attempts so the
+// chat knows exactly which tiers were tried.
+export async function spotifySearch(query) {
+  const attempts = [];
+  if (officialCredentials()) {
+    try {
+      return await officialSpotifySearch(query);
+    } catch (error) {
+      attempts.push("official: " + String(error?.message || error).slice(0, 90));
+    }
+  } else {
+    attempts.push("official: SPOTIFY_CLIENT_ID/SECRET not set");
+  }
+  try {
+    return await anonymousSpotifySearch(query);
+  } catch (error) {
+    attempts.push("anonymous: " + String(error?.message || error).slice(0, 90));
+  }
+  throw new Error("spotify search failed — " + attempts.join(" | "));
+}
+
 async function spotifyDl(trackUrl) {
   const keys = davidcyrilKeys();
   let lastMessage = "no keys configured";
@@ -203,13 +282,13 @@ async function spotifyDl(trackUrl) {
   throw new Error("spotifydl exhausted: " + lastMessage);
 }
 
-// Full bridge: query → anonymous official search → scored candidates →
+// Full bridge: query → official-or-anonymous search → scored candidates →
 // spotifydl conversion → honest guard, with candidate fallback. Throws with
 // a plain-language message when nothing honest can be served.
 export async function spotifyFullTrack(query) {
   const clean = String(query || "").trim();
   if (!clean) throw new Error("A song title is required.");
-  const items = await anonymousSpotifySearch(clean);
+  const items = await spotifySearch(clean);
   const candidates = orderSpotifyCandidates(items, clean);
   if (!candidates.length) throw new Error("No Spotify track matched that search.");
   let guardError = null;

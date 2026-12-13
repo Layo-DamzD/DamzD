@@ -6,7 +6,8 @@ import {
   numberFromJid,
   unwrapMessage,
   messageText,
-  getMessageSender
+  getMessageSender,
+  formatCommandError
 } from "../lib/message-utils.js";
 
 test("normalizes WhatsApp JIDs and device suffixes", () => {
@@ -36,5 +37,28 @@ test("extracts image captions and sender identity", () => {
       {}
     ),
     "2348012345678@s.whatsapp.net"
+  );
+});
+
+test("formatCommandError speaks the reason, keeps the generic line for mute errors", () => {
+  assert.equal(
+    formatCommandError(new Error("Voice-note transcription needs a free Whisper API key.\n1. Create one\n2. Add the key")),
+    "❌ Voice-note transcription needs a free Whisper API key.\n1. Create one\n2. Add the key",
+    "multi-line setup steps survive intact — numbered steps must stay steps"
+  );
+  assert.equal(
+    formatCommandError(new Error("official spotify token failed (HTTP 400)")),
+    "❌ official spotify token failed (HTTP 400)"
+  );
+  const capped = formatCommandError(new Error("x".repeat(500)));
+  assert.ok(capped.length <= 322, "long traces are capped for the chat");
+  assert.equal(
+    formatCommandError(new Error("   ")),
+    "❌ The command could not be completed. Please try again.",
+    "whitespace-only messages fall back to the generic line"
+  );
+  assert.equal(
+    formatCommandError(undefined),
+    "❌ The command could not be completed. Please try again."
   );
 });
