@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { feedbackAllowed, reactResult, reactProgress } from "../lib/reaction-feedback.js";
+import { feedbackAllowed, reactResult, reactProgress, reactGgs } from "../lib/reaction-feedback.js";
 import {
   shouldAutoExtract,
   autoExtractChatLabel,
@@ -133,4 +133,51 @@ test("the sessions admin commands are registered", async () => {
   for (const name of ["sessions", "ban", "unban"]) {
     assert.ok(lookup.has(name), "." + name + " must be registered");
   }
+});
+
+// v2.7.0 — the owner's field report: "typing ggs does not even react thumbs
+// up to it". .ggs is excluded from the generic ✅/❌ machinery, so it must
+// run its own quiet lifecycle on the command message: 🔍 hunt start, 👍 save
+// landed, ❌ WhatsApp held the bytes back. Gated only by the global kill
+// switch (reactionFeedback === false), never by the ggs exclusion.
+test("reactGgs: fires the lifecycle reaction on the command message", async () => {
+  const sent = [];
+  const ctx = {
+    sock: { sendMessage: async (jid, c) => sent.push({ jid, react: c.react?.text }) },
+    msg: { key: { id: "CMD1" } },
+    jid: "2348012345678@s.whatsapp.net",
+    config: {}
+  };
+  await reactGgs(ctx, "🔍");
+  await reactGgs(ctx, "👍");
+  await reactGgs(ctx, "❌");
+  assert.deepEqual(sent, [
+    { jid: "2348012345678@s.whatsapp.net", react: "🔍" },
+    { jid: "2348012345678@s.whatsapp.net", react: "👍" },
+    { jid: "2348012345678@s.whatsapp.net", react: "❌" }
+  ]);
+});
+
+test("reactGgs: global kill switch (reactionFeedback === false) silences it", async () => {
+  const sent = [];
+  const ctx = {
+    sock: { sendMessage: async (jid, c) => sent.push(c.react?.text) },
+    msg: { key: { id: "CMD2" } },
+    jid: "2348012345678@s.whatsapp.net",
+    config: { reactionFeedback: false }
+  };
+  await reactGgs(ctx, "🔍");
+  assert.equal(sent.length, 0);
+});
+
+test("reactGgs: never throws on a stub ctx — cosmetic, never breaks the flow", async () => {
+  await reactGgs(null, "🔍");
+  await reactGgs({ sock: null, msg: null, jid: null }, "👍");
+  await reactGgs({ sock: { sendMessage: async () => { throw new Error("offline"); } }, msg: { key: {} }, jid: "x@s.whatsapp.net", config: {} }, "❌");
+});
+
+test("ggs stays excluded from the generic ✅/❌ feedback (unchanged contract)", () => {
+  assert.equal(feedbackAllowed({}, "ggs"), false);
+  assert.equal(feedbackAllowed({}, "gg"), false);
+  assert.equal(feedbackAllowed({}, "song"), true);
 });

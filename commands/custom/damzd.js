@@ -6,6 +6,7 @@
 // trace in the original chat.
 import { unwrapMessage, normalizeJid } from "../../lib/message-utils.js";
 import { POWERED_FOOTER } from "../../lib/api-client.js";
+import { reactGgs } from "../../lib/reaction-feedback.js";
 import {
   findCachedViewOnce,
   readCachedMedia,
@@ -245,7 +246,7 @@ function inferKindFromNode(node) {
   return "image";
 }
 
-export function scheduleLateRecovery(ctx, quotedKey, quoted, deliver, delays = [4000, 10000]) {
+export function scheduleLateRecovery(ctx, quotedKey, quoted, deliver, delays = [4000, 10000, 25000]) {
   const chat = String(quotedKey?.remoteJid || ctx.jid || "");
   const id = String(quotedKey?.id || "");
   if (!id) return;
@@ -316,16 +317,23 @@ export default [
       const source = ctx.jid.endsWith("@g.us") ? "a group" : "+" + String(ctx.jid).split("@")[0].replace(/\D/g, "");
       const qc = quotedContext(ctx);
       if (!qc) {
-        await ctx.reply(GG_LINES[Math.floor(Math.random() * GG_LINES.length)]);
+        await ctx.reply(GG_LINES[Math.floor(Math.random() * GG_LINES.length)] +
+          "\n\nReply it to a view-once photo/video and I save it to your DM — 👍 on the save means it landed.");
         return;
       }
       const cached = findCachedViewOnce(ctx.jid, qc.info.stanzaId) ||
         findCachedViewOnce("", qc.info.stanzaId);
       const wrapper = hasViewOnceWrapper(qc.quoted);
       if (!cached && !wrapper) {
+        // Ordinary media, not a view-once — the good-game line only, no
+        // error-flavored coaching (pinned contract in view-once.test.js).
         await ctx.reply(GG_LINES[Math.floor(Math.random() * GG_LINES.length)]);
         return;
       }
+      // Visible lifecycle: the recovery can run for many seconds — the chat
+      // sees the hunt start immediately (owner field report: "ggs does not
+      // even react").
+      await reactGgs(ctx, "🔍");
       const kind = (cached?.kind && cached.kind !== "unknown")
         ? cached.kind
         : mediaKindOf(unwrapMessage(qc.quoted));
@@ -350,6 +358,7 @@ export default [
       } : null, qc.quoted, quotedKey);
       if (!result?.buffer) {
         const held = cached?.marker === true;
+        await reactGgs(ctx, "❌");
         await ctx.reply("⚠️ I saw that view-once, but WhatsApp would not hand the bytes back this time.\nTried: " +
           (result?.failure || "no source had the bytes") +
           (held
@@ -362,7 +371,9 @@ export default [
       await sendRecovered(ctx, kind, result.buffer, source, result.node);
       // Owner call: the save confirmation is a plain 👍 reaction on the
       // original view-once — never a padlock (nothing here may signal
-      // that a view-once was handled).
+      // that a view-once was handled). The command message itself also
+      // earns its 👍 so the lifecycle 🔍 → 👍 reads as done.
+      await reactGgs(ctx, "👍");
       await ctx.sock.sendMessage(ctx.jid, { react: { text: "👍", key: quotedKey } }).catch(() => {});
     }
   },
