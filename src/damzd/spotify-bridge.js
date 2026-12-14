@@ -45,6 +45,104 @@ function davidcyrilKeys() {
   return fromEnv.length ? fromEnv : DEFAULT_DAVIDCYRIL_KEYS;
 }
 
+// ---- the owner's Nabees hub (apis.nabeestech.com, NABEES_API_KEY) ----
+// The anonymous embed-token pool is IP-rate-limited (persistent 429 on
+// Render, 2026-12-13) and the official developer credentials answer 403
+// "Active premium subscription required" without Premium on the app owner's
+// account (2026-12-14 live probe with valid creds). The owner's Nabees key
+// runs both the Spotify SEARCH and the track→MP3 conversion on ITS servers
+// — no Premium, no anonymous pool. Response shapes are undocumented, so
+// every rung parses defensively and falls through on anything unexpected.
+const NABEES_BASE = "https://apis.nabeestech.com/api/v1";
+
+function nabeesKey() {
+  return String(process.env.NABEES_API_KEY || "").trim();
+}
+
+// Nabees search answers several wrapper shapes across releases; walk the
+// usual suspects and normalise every hit into the Spotify-API track shape
+// the scorer and the guard already speak.
+function nabeesTracksFromPayload(payload) {
+  const buckets = [
+    payload?.data?.tracks?.items,
+    payload?.data?.tracks,
+    payload?.data,
+    payload?.tracks?.items,
+    payload?.tracks,
+    payload?.result?.tracks?.items,
+    payload?.result?.tracks,
+    payload?.result,
+    payload?.items
+  ];
+  for (const bucket of buckets) {
+    if (!Array.isArray(bucket) || !bucket.length) continue;
+    const items = bucket.map(entry => {
+      if (!entry || typeof entry !== "object") return null;
+      const url = String(entry?.external_urls?.spotify || entry?.url || entry?.link ||
+        (entry?.id ? "https://open.spotify.com/track/" + entry.id : "")).trim();
+      if (!/open\.spotify\.com\/track\//.test(url)) return null;
+      const artist = Array.isArray(entry?.artists) && entry.artists.length
+        ? String(entry.artists[0]?.name || "")
+        : String(entry?.artist || entry?.artist_name || entry?.channel || "");
+      return {
+        name: String(entry?.name || entry?.title || ""),
+        artists: [{ name: artist }],
+        external_urls: { spotify: url }
+      };
+    }).filter(Boolean);
+    if (items.length) return items;
+  }
+  throw new Error("nabees search returned no track list");
+}
+
+export async function nabeesSpotifySearch(query, apiKey, { fetchImpl } = {}) {
+  const doFetch = fetchImpl || fetch;
+  const response = await doFetch(
+    NABEES_BASE + "/search/spotify?q=" + encodeURIComponent(query.slice(0, 120)) +
+    "&apikey=" + encodeURIComponent(apiKey),
+    { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30000) }
+  );
+  if (!response.ok) throw new Error("nabees search HTTP " + response.status);
+  const payload = await response.json().catch(() => null);
+  if (!payload || payload.status === false || payload.success === false) {
+    throw new Error(String(payload?.message || "nabees search refused the request"));
+  }
+  return nabeesTracksFromPayload(payload);
+}
+
+// The Nabees conversion rung — same role as DavidCyril /spotifydl, on the
+// owner's own hub (tried first there). Falls back to the search candidate's
+// title/artist when the payload omits them so the honest-match guard still
+// has something to vet.
+export async function nabeesSpotifyDl(trackUrl, apiKey, fallback = {}, { fetchImpl } = {}) {
+  const doFetch = fetchImpl || fetch;
+  const response = await doFetch(
+    NABEES_BASE + "/download/spotify?url=" + encodeURIComponent(trackUrl) +
+    "&apikey=" + encodeURIComponent(apiKey),
+    { headers: { accept: "application/json" }, signal: AbortSignal.timeout(90000) }
+  );
+  if (!response.ok) throw new Error("nabees spotifydl HTTP " + response.status);
+  const payload = await response.json().catch(() => null);
+  if (!payload || payload.status === false || payload.success === false) {
+    throw new Error(String(payload?.message || "nabees spotifydl refused the request"));
+  }
+  const data = payload?.data?.data || payload?.data || payload?.result || payload || {};
+  const medias = Array.isArray(data?.medias) ? data.medias : Array.isArray(data?.media) ? data.media : [];
+  const audio = medias.find(item => String(item?.type || item?.mimeType || "").toLowerCase().includes("audio"));
+  const download = audio?.url || data?.url || data?.downloadUrl || data?.download ||
+    data?.audio || data?.link ||
+    Object.values(data).find(value =>
+      typeof value === "string" && /^https?:\/\//.test(value) && !/i\.scdn\.co|ytimg|spotify\.com/i.test(value)
+    ) || "";
+  if (!download) throw new Error("nabees spotifydl returned no download link");
+  return {
+    title: String(data?.title || data?.name || fallback.title || ""),
+    channel: String(data?.channel || data?.artist || data?.artist_name || fallback.artist || ""),
+    duration: Number(data?.duration || fallback.duration || 0),
+    download: String(download)
+  };
+}
+
 // Spotify search does not need the keys — only the final conversion does.
 let keyIndex = 0;
 let cachedToken = "";
@@ -81,13 +179,20 @@ export function scoreSpotifyCandidate(track, queryTokens) {
   return score;
 }
 
-// Scored best-first, ready for the guard to vet one by one.
+// Scored best-first, ready for the guard to vet one by one. meta keeps the
+// search-side name/artist so a conversion tier that omits them (Nabees)
+// still hands the guard something honest to vet.
 export function orderSpotifyCandidates(items, query) {
   const queryTokens = titleTokens(query);
   return (Array.isArray(items) ? items : [])
     .map(track => ({
       url: String(track?.external_urls?.spotify || ""),
-      score: scoreSpotifyCandidate(track, queryTokens)
+      score: scoreSpotifyCandidate(track, queryTokens),
+      meta: {
+        title: String(track?.name || ""),
+        artist: (track?.artists || []).map(entry => entry?.name || "").join(" "),
+        duration: Number(track?.duration_ms || 0) / 1000
+      }
     }))
     .filter(candidate => /open\.spotify\.com\/track\//.test(candidate.url))
     .sort((a, b) => b.score - a.score);
@@ -236,6 +341,13 @@ export async function spotifySearch(query) {
   } else {
     attempts.push("official: SPOTIFY_CLIENT_ID/SECRET not set");
   }
+  if (nabeesKey()) {
+    try {
+      return await nabeesSpotifySearch(query, nabeesKey());
+    } catch (error) {
+      attempts.push("nabees: " + String(error?.message || error).slice(0, 90));
+    }
+  }
   try {
     return await anonymousSpotifySearch(query);
   } catch (error) {
@@ -282,9 +394,10 @@ async function spotifyDl(trackUrl) {
   throw new Error("spotifydl exhausted: " + lastMessage);
 }
 
-// Full bridge: query → official-or-anonymous search → scored candidates →
-// spotifydl conversion → honest guard, with candidate fallback. Throws with
-// a plain-language message when nothing honest can be served.
+// Full bridge: query → official-or-nabees-or-anonymous search → scored
+// candidates → the owner's Nabees conversion first, DavidCyril keys as the
+// fallback pool → honest guard, with candidate fallback. Throws with a
+// plain-language message when nothing honest can be served.
 export async function spotifyFullTrack(query) {
   const clean = String(query || "").trim();
   if (!clean) throw new Error("A song title is required.");
@@ -292,8 +405,24 @@ export async function spotifyFullTrack(query) {
   const candidates = orderSpotifyCandidates(items, clean);
   if (!candidates.length) throw new Error("No Spotify track matched that search.");
   let guardError = null;
+  let conversionError = null;
   for (const candidate of candidates.slice(0, 2)) {
-    const hit = await spotifyDl(candidate.url);
+    // The owner's preferred provider leads the conversion whenever the
+    // hub key is set; DavidCyril's monthly-capped keys stay the fallback.
+    let hit = null;
+    if (nabeesKey()) {
+      hit = await nabeesSpotifyDl(candidate.url, nabeesKey(), candidate.meta).catch(error => {
+        conversionError = error;
+        return null;
+      });
+    }
+    if (!hit) {
+      hit = await spotifyDl(candidate.url).catch(error => {
+        conversionError = error;
+        return null;
+      });
+    }
+    if (!hit) continue;
     const guard = titleGuard(clean, hit.title, hit.channel);
     if (!guard.ok) {
       guardError = new Error(guard.reason);
@@ -306,5 +435,6 @@ export async function spotifyFullTrack(query) {
       via: "spotify"
     };
   }
-  throw guardError || new Error("No Spotify candidate passed the honest-match guard.");
+  throw guardError || conversionError ||
+    new Error("No Spotify candidate passed the honest-match guard.");
 }
