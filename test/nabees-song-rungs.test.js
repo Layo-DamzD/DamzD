@@ -181,3 +181,90 @@ test("spotifyFullTrack end-to-end on the Nabees tiers: search → conversion →
     globalThis.fetch = previousFetch;
   }
 });
+
+// ---- live-probed shapes (2026-12-19, key=nabeestech) pinned as contracts ----
+
+test("nabeesSpotifySearch: parses the live top-level `results` array shape (2026-12-19)", async () => {
+  const items = await nabeesSpotifySearch("burna boy last last", "nabeestech", {
+    fetchImpl: stubFetch([
+      ["/search/spotify", {
+        status: 200, creator: "nabees", success: true,
+        query: "burna boy last last", count: 1,
+        results: [{ id: "2bcjxU3oiAqLKCHaGmFJFA", name: "Last Last", artist: "Burna Boy" }]
+      }]
+    ])
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].name, "Last Last");
+  assert.equal(items[0].artists[0].name, "Burna Boy");
+  assert.equal(items[0].external_urls.spotify, "https://open.spotify.com/track/2bcjxU3oiAqLKCHaGmFJFA");
+});
+
+test("nabeesSpotifyDl: the live metadata-only shape (downloadAvailable:false) is refused honestly", async () => {
+  const trackUrl = "https://open.spotify.com/track/3rPtS4nfpy7PsARctAWpzd";
+  await assert.rejects(
+    nabeesSpotifyDl(trackUrl, "nabeestech", {}, {
+      fetchImpl: stubFetch([
+        ["/download/spotify", {
+          status: 200, creator: "nabees", success: true,
+          id: "3rPtS4nfpy7PsARctAWpzd", title: "Best Friend", spotifyUrl: trackUrl,
+          thumbnail: "https://image-cdn-ak.spotifycdn.com/image/ab67616d",
+          previewUrl: null, downloadAvailable: false,
+          message: "Spotify does not expose a downloadable full-track file through this public endpoint."
+        }]
+      ])
+    }),
+    /no full-track file/
+  );
+});
+
+test("nabeesSpotifyDl: a thumbnail-only payload never stands in for audio", async () => {
+  const trackUrl = "https://open.spotify.com/track/2bcjxU3oiAqLKCHaGmFJFA";
+  await assert.rejects(
+    nabeesSpotifyDl(trackUrl, "nabeestech", {}, {
+      fetchImpl: stubFetch([
+        ["/download/spotify", {
+          status: 200, success: true, title: "Last Last",
+          thumbnail: "https://image-cdn-ak.spotifycdn.com/image/cover", previewUrl: null
+        }]
+      ])
+    }),
+    /no download link/
+  );
+});
+
+test("nabeesYtmp3: real hub shape — HTML download pages are refused, audio passes with the searched title", async () => {
+  const realPayload = {
+    status: 200, creator: "nabees", success: true,
+    videoId: "SVU-V4xJ2H0", title: "YouTube video", format: "mp3",
+    downloadUrl: "https://www.youtubedownloader.com.in/download.php?token=x&name=YouTube_Audio.mp3",
+    originalUrl: "https://www.youtube.com/watch?v=SVU-V4xJ2H0",
+    message: "MP3 conversion completed."
+  };
+  const stubWithHead = routes => async (url, options = {}) => {
+    for (const [needle, payload, contentType] of routes) {
+      if (String(url).includes(needle)) {
+        if (options.method === "HEAD") {
+          return { ok: true, status: 200, headers: { get: () => contentType } };
+        }
+        return { ok: true, status: 200, json: async () => payload };
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({}), headers: { get: () => "" } };
+  };
+
+  // The hub answered "MP3 conversion completed" whose link serves HTML.
+  const htmlPage = await nabeesYtmp3("https://www.youtube.com/watch?v=SVU-V4xJ2H0", "real song", "nabeestech", {
+    fetchImpl: stubWithHead([["/download/youtube-mp3", realPayload, "text/html; charset=UTF-8"], ["youtubedownloader.com.in", null, "text/html; charset=UTF-8"]])
+  });
+  assert.equal(htmlPage, null);
+
+  // Same shape over a genuinely audio content-type — the searched title wins
+  // over the hub's generic "YouTube video".
+  const audio = await nabeesYtmp3("https://www.youtube.com/watch?v=SVU-V4xJ2H0", "real song", "nabeestech", {
+    fetchImpl: stubWithHead([["/download/youtube-mp3", realPayload, "audio/mpeg"], ["youtubedownloader.com.in", null, "audio/mpeg"]])
+  });
+  assert.equal(audio.source, "NABEES-YTMP3");
+  assert.equal(audio.title, "real song");
+  assert.equal(audio.audioUrl, realPayload.downloadUrl);
+});

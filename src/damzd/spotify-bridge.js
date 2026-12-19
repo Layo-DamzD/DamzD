@@ -45,25 +45,33 @@ function davidcyrilKeys() {
   return fromEnv.length ? fromEnv : DEFAULT_DAVIDCYRIL_KEYS;
 }
 
-// ---- the owner's Nabees hub (apis.nabeestech.com, NABEES_API_KEY) ----
+// ---- the owner's Nabees hub (apis.nabeestech.com) ----
 // The anonymous embed-token pool is IP-rate-limited (persistent 429 on
 // Render, 2026-12-13) and the official developer credentials answer 403
 // "Active premium subscription required" without Premium on the app owner's
-// account (2026-12-14 live probe with valid creds). The owner's Nabees key
-// runs both the Spotify SEARCH and the track→MP3 conversion on ITS servers
-// — no Premium, no anonymous pool. Response shapes are undocumented, so
-// every rung parses defensively and falls through on anything unexpected.
+// account (2026-12-14 live probe with valid creds). The hub's public shared
+// key is the brand name itself (owner, 2026-12-19: "the api key is
+// nabeestech") — it rides both the Spotify SEARCH and the track→MP3
+// conversion on the hub's servers. Shapes are live-probed as of 2026-12-19
+// and still parsed defensively: search currently answers count:0 (their
+// extraction backend is down), download/spotify carries metadata only
+// (downloadAvailable:false by design), youtube-mp3/aio flap — every rung
+// falls through on anything unexpected so the ladder never dead-ends.
 const NABEES_BASE = "https://apis.nabeestech.com/api/v1";
 
 function nabeesKey() {
-  return String(process.env.NABEES_API_KEY || "").trim();
+  // Public shared key by default; a personal key on NABEES_API_KEY overrides.
+  return String(process.env.NABEES_API_KEY || "nabeestech").trim();
 }
 
 // Nabees search answers several wrapper shapes across releases; walk the
 // usual suspects and normalise every hit into the Spotify-API track shape
-// the scorer and the guard already speak.
+// the scorer and the guard already speak. Live shape (2026-12-19): the
+// tracks ride a top-level `results` array.
 function nabeesTracksFromPayload(payload) {
   const buckets = [
+    payload?.results,
+    payload?.data?.results,
     payload?.data?.tracks?.items,
     payload?.data?.tracks,
     payload?.data,
@@ -127,12 +135,19 @@ export async function nabeesSpotifyDl(trackUrl, apiKey, fallback = {}, { fetchIm
     throw new Error(String(payload?.message || "nabees spotifydl refused the request"));
   }
   const data = payload?.data?.data || payload?.data || payload?.result || payload || {};
+  // Live shape (2026-12-19): the endpoint is metadata + previews only —
+  // downloadAvailable:false means no full-track file exists. Refuse honestly
+  // instead of letting a thumbnail or a 30-second preview stand in for audio.
+  if (payload?.downloadAvailable === false || data?.downloadAvailable === false) {
+    throw new Error("nabees spotifydl carries no full-track file");
+  }
   const medias = Array.isArray(data?.medias) ? data.medias : Array.isArray(data?.media) ? data.media : [];
   const audio = medias.find(item => String(item?.type || item?.mimeType || "").toLowerCase().includes("audio"));
   const download = audio?.url || data?.url || data?.downloadUrl || data?.download ||
     data?.audio || data?.link ||
     Object.values(data).find(value =>
-      typeof value === "string" && /^https?:\/\//.test(value) && !/i\.scdn\.co|ytimg|spotify\.com/i.test(value)
+      typeof value === "string" && /^https?:\/\//.test(value) &&
+      !/i\.scdn\.co|ytimg|spotifycdn\.com|preview|thumb|image|\.jpe?g|\.png|\.webp/i.test(value)
     ) || "";
   if (!download) throw new Error("nabees spotifydl returned no download link");
   return {
