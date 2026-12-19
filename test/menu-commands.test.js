@@ -20,7 +20,7 @@ test("every command is registered without collisions and the pruned set is exact
   const { commands, lookup } = await loadCommands(path.resolve("commands"));
   const count = category => commands.filter(command => command.category === category).length;
 
-  assert.equal(commands.length, 183); // + sessions admin trio (sessions/ban/unban)
+  assert.equal(commands.length, 184); // + sessions admin trio + ffstalk (Free Fire UID stalk via the Nabees hub, v2.7.3)
   assert.equal(count("AI & Chat"), 9); // claude + chatgpt standalone (owner call), − nothing
   assert.equal(count("AI Media"), 7); // − voices
   assert.equal(count("General"), 15);
@@ -36,7 +36,7 @@ test("every command is registered without collisions and the pruned set is exact
   assert.equal(count("Status"), 17); // − recording (one-shot); autorec stays
   assert.equal(count("News"), 15);
   assert.equal(count("Chat & Privacy"), 1);
-  assert.equal(count("Tools"), 8);
+  assert.equal(count("Tools"), 9); // + ffstalk
   for (const category of ["Anime GIFs", "Anime Images", "Anime Info", "Anime Random", "Anime Rankings", "Anime Tools"]) {
     assert.equal(count(category), 0, "anime commands must be gone: " + category);
   }
@@ -47,7 +47,7 @@ test("every command is registered without collisions and the pruned set is exact
     "ai", "claude", "fable", "chatgpt", "ask", "mathgpt", "deepseek", "translate", "summarize", "aidetect",
     "flux", "pollination", "ttsm", "ttsf", "sora", "vn2text", "ssweb",
     "typing", "autotype", "autorec", "online", "pres", "ggs", "gg", "vvinfo",
-    "sticker", "save", "tiktokstalk", "bible", "couplepp", "pp", "shortenurl",
+    "sticker", "save", "tiktokstalk", "ffstalk", "bible", "couplepp", "pp", "shortenurl",
     "song", "ytsearch", "yt", "ytmp4", "video", "aio", "fb", "twitter", "instagram", "insta", "tiktok", "tiktok2",
     "welcome", "goodbye", "groupinfo", "admins", "tagall", "link", "groupname", "groupdesc", "open", "resetlink", "kick", "promote", "demote", "antilink", "warn", "warnlist", "tldr", "lore", "roast", "del", "supremacy",
     "calc", "poll", "coinflip", "dice", "8ball", "choose", "trivia", "riddle", "activity", "rate", "love", "wcg", "pokemon",

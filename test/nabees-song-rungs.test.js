@@ -268,3 +268,82 @@ test("nabeesYtmp3: real hub shape — HTML download pages are refused, audio pas
   assert.equal(audio.title, "real song");
   assert.equal(audio.audioUrl, realPayload.downloadUrl);
 });
+
+// ---- the hub's Audiomack proxy: live-probed 2026-12-19 (search + play both
+// answer; play hands a signed CloudFront m4a) — same guard contract ----
+import { nabeesAudiomackTrack } from "../lib/render-music.js";
+
+const AM_SEARCH = {
+  status: 200, creator: "nabees", success: true,
+  data: { results: [{
+    id: 24462196, type: "song", status: "complete", title: "Lonely At The Top",
+    artist: "Asake", duration: "158", genre: "afrobeats", geo_restricted: false,
+    premium_user_only: "no", live: false,
+    uploader: { verified: "yes", url_slug: "asakemusic", name: "Asake" }
+  }]}
+};
+const AM_PLAY = {
+  status: 200, success: true, expires: "signed",
+  data: { signedUrl: "https://music.audiomack.com/albums/asakemusic/lonely-at-the-top-ep/streaming/197342412582_01_004.m4a?Expires=1&Signature=s&Key-Pair-Id=k" }
+};
+
+test("nabeesAudiomackTrack: hub search → play → signed audio URL, guard intact", async () => {
+  const previousFetch = globalThis.fetch;
+  let playCalls = 0;
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.includes("/audiomack/search")) {
+      return { ok: true, status: 200, json: async () => AM_SEARCH };
+    }
+    if (target.includes("/audiomack/play")) {
+      playCalls += 1;
+      return { ok: true, status: 200, json: async () => AM_PLAY };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  try {
+    const hit = await nabeesAudiomackTrack("asake lonely at the top", "Asake", "Lonely At The Top", "afrobeats");
+    assert.equal(hit.source, "Audiomack (Nabees hub)");
+    assert.equal(hit.title, "Lonely At The Top");
+    assert.equal(hit.artist, "Asake");
+    assert.equal(hit.mimetype, "audio/mp4");
+    assert.match(hit.audioUrl, /^https:\/\/music\.audiomack\.com/);
+    assert.equal(hit.full, true);
+    assert.equal(playCalls, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("nabeesAudiomackTrack: the uploader guard rejects re-uploads through the hub too", async () => {
+  const previousFetch = globalThis.fetch;
+  let playCalls = 0;
+  const reupload = JSON.parse(JSON.stringify(AM_SEARCH));
+  reupload.data.results[0].uploader = { verified: "no", url_slug: "djlandlord", name: "DJ Landlord" };
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.includes("/audiomack/search")) return { ok: true, status: 200, json: async () => reupload };
+    if (target.includes("/audiomack/play")) { playCalls += 1; return { ok: true, status: 200, json: async () => AM_PLAY }; }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  try {
+    const hit = await nabeesAudiomackTrack("asake lonely at the top", "Asake", "Lonely At The Top", "afrobeats");
+    assert.equal(hit, null);
+    assert.equal(playCalls, 0); // never even asked the hub to play it
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("nabeesAudiomackTrack: non-African artists never touch the hub tier", async () => {
+  const previousFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return { ok: true, status: 200, json: async () => AM_SEARCH }; };
+  try {
+    const hit = await nabeesAudiomackTrack("miles davis so what", "Miles Davis", "So What", "jazz");
+    assert.equal(hit, null);
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

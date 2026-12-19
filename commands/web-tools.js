@@ -302,6 +302,53 @@ const commands = [
         "🔗 https://www.tiktok.com/@" + username
       ].join("\n"));
     }
+  },
+  {
+    name: "ffstalk",
+    category: "Tools",
+    description: "Look up a Free Fire player by UID (Nabees hub).",
+    run: async ctx => {
+      const uid = String(ctx.args || "").trim().replace(/[^\d]/g, "").slice(0, 12);
+      if (!uid) {
+        throw new Error("Usage: " + ctx.config.prefix + "ffstalk <Free Fire UID> — the numeric player ID from their in-game profile, e.g. " + ctx.config.prefix + "ffstalk 1163571188");
+      }
+      const response = await fetch(
+        "https://apis.nabeestech.com/api/v1/stalk/freefire?uid=" + encodeURIComponent(uid) +
+        "&apikey=" + encodeURIComponent(String(process.env.NABEES_API_KEY || "nabeestech").trim()),
+        { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30000) }
+      ).catch(() => null);
+      const payload = response && response.ok ? await response.json().catch(() => null) : null;
+      if (!payload || payload.success === false) {
+        throw new Error("Free Fire lookup failed for UID " + uid +
+          (payload?.message ? " — " + String(payload.message).slice(0, 100) : "") +
+          ". The hub's upstream flaps; try again later.");
+      }
+      const data = payload?.data?.results || payload?.data || payload?.result || payload || {};
+      const pick = (...keys) => {
+        for (const key of keys) {
+          const value = data?.[key];
+          if (value !== undefined && value !== null && String(value).trim()) return String(value).trim();
+        }
+        return "";
+      };
+      const rows = ["🎮 *FREE FIRE PROFILE*", "UID: " + uid];
+      const nickname = pick("nickname", "name", "username", "player_name");
+      if (nickname) rows.push("Nickname: " + nickname.slice(0, 60));
+      const level = pick("level", "tier");
+      if (level) rows.push("Level: " + level);
+      const likes = pick("likes", "like");
+      if (likes && !isNaN(Number(likes))) rows.push("❤️ Likes: " + Number(likes).toLocaleString("en-US"));
+      const region = pick("region", "server", "country");
+      if (region) rows.push("🌍 Region: " + region.slice(0, 40));
+      const guild = (data?.guild && (data.guild.name || data.guild.tag)) || pick("guild", "clan");
+      if (guild) rows.push("🛡️ Guild: " + String(guild).slice(0, 60));
+      const bio = pick("bio", "status", "signature", "description");
+      if (bio) rows.push("📝 " + bio.slice(0, 140));
+      if (rows.length <= 2) {
+        throw new Error("The hub answered but carried no profile fields for UID " + uid + " — its response shape may have changed.");
+      }
+      await ctx.reply(rows.join("\n"));
+    }
   }
 ];
 export default commands;
